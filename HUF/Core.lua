@@ -613,6 +613,7 @@ local function BuildDefaults()
             anchor = "CURSOR_RIGHT",     -- CURSOR_LEFT | CURSOR_RIGHT | FIXED
             combatFixed = true,          -- in combat at the fixed place
             targetOfTarget = true, title = false, spellID = true,
+  disenchant = "AUTO",   -- what an item disenchants into: AUTO (when you know Enchanting) | ON | OFF
             bgColor = C(0.05, 0.05, 0.06), bgAlpha = 0.85,
             border = "ACCENT", borderColor = C(0.30, 0.30, 0.30),   -- ACCENT | CUSTOM
             point = { "BOTTOMRIGHT", "BOTTOMRIGHT", -40, 140 },      -- the fixed place
