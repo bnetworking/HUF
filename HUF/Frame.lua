@@ -213,10 +213,14 @@ local function BuildBar(f, which)
     return bar
 end
 
--- raid target marker (skull, cross ...): the icon file of that number. In
--- instance combat the number may be secret: it is only joined to the path and
--- passed to the setter, never compared. Returns true when shown.
-local RAID_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+-- raid target marker (skull, cross ...) from the game's 4 x 4 sheet. 0.6.10
+-- joined the number to a single-icon file name; nothing showed (the number is
+-- probably secret on Forever, joining it failed quietly). Now:
+--   plain number -> the sheet + its cell's coordinates;
+--   secret number -> the sheet + Texture:SetSpriteSheetCell(idx, 4, 4), else the
+--   game's own SetRaidTargetIconTexture (C side, both take secrets).
+-- Each way tried is logged once per unit in the debug log ("raidicon").
+local RAID_SHEET = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 function ns.SetRaidIcon(tex, unit, fakeIndex)
     local idx = fakeIndex
     if idx == nil and unit then
@@ -224,9 +228,25 @@ function ns.SetRaidIcon(tex, unit, fakeIndex)
         if ok then idx = v end
     end
     if type(idx) == "nil" then tex:Hide() return false end
-    local ok = pcall(function() tex:SetTexture(RAID_ICON .. idx) end)
-    tex:SetShown(ok)
-    return ok
+    local how
+    if not ns.IsSecret(idx) and type(idx) == "number" then
+        local i = idx - 1
+        local col, row = i % 4, math.floor(i / 4)
+        tex:SetTexture(RAID_SHEET)
+        tex:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+        how = "plain " .. idx
+    else
+        tex:SetTexture(RAID_SHEET)
+        tex:SetTexCoord(0, 1, 0, 1)
+        if tex.SetSpriteSheetCell and pcall(tex.SetSpriteSheetCell, tex, idx, 4, 4) then
+            how = "secret, sprite cell"
+        elseif type(SetRaidTargetIconTexture) == "function" and pcall(SetRaidTargetIconTexture, tex, idx) then
+            how = "secret, SetRaidTargetIconTexture"
+        end
+    end
+    if ns.LogChanged and unit then ns.LogChanged("raidicon:" .. tostring(unit), "raidicon", "%s: marker %s", tostring(unit), how or "secret, no way to draw it") end
+    tex:SetShown(how ~= nil)
+    return how ~= nil
 end
 
 -- where the marker sits on a frame: on the top edge (TOP), in the middle,
