@@ -391,6 +391,10 @@ local function UnitDefaults(point)
         -- incoming heals on the health bar: semi-transparent green after the
         -- filled part, may run past the bar's end by up to `overheal` %
         healPred = { enabled = true, color = C(0.25, 0.95, 0.45), alpha = 0.45, overheal = 10 },
+        -- raid target marker (skull ...): pos TOP (on the top edge) | CENTER | LEFT | RIGHT | TOPLEFT | TOPRIGHT
+        raidIcon = { enabled = true, pos = "TOP", size = 16, x = 0, y = 0 },
+        -- someone casts a resurrection on the unit: the rez icon in the middle
+        resIcon = { enabled = true, size = 20 },
         -- cast bar on the line between health and power bar, spell icon at the
         -- left inner edge (may be taller than the bar)
         castBar = { enabled = false, height = 5, x = 0, y = 0, texture = "Fade", color = C(1.00, 0.70, 0.20),
@@ -423,6 +427,7 @@ local function BuildDefaults()
     u.target.health.gradEndAccent = false
     u.target.texts.health = Texts({ BOTTOMRIGHT = { "[hp] ([hp%])", 24 } })
     u.target.texts.power = Texts({ BOTTOMLEFT = { "[levelclass:color] | [name]", 12 } })
+    u.target.raidIcon.pos = "HEALTHLEFT"      -- raid marker at the left end of the health bar
     -- combo points (rogue, cat druid): a row of points above the frame
     u.target.combo = { enabled = true, pos = "ABOVE", x = 0, y = 2, width = 0, height = 5, gap = 2,
                        color = C(1.00, 0.82, 0.10), bgAlpha = 0.6, hideEmpty = true }
@@ -626,6 +631,7 @@ local function BuildDefaults()
             anchor = "CURSOR_RIGHT",     -- CURSOR_LEFT | CURSOR_RIGHT | FIXED
             combatFixed = true,          -- in combat at the fixed place
             targetOfTarget = true, title = false, spellID = true,
+  disenchant = "AUTO",   -- what an item disenchants into: AUTO (when you know Enchanting) | ON | OFF
             bgColor = C(0.05, 0.05, 0.06), bgAlpha = 0.85,
             border = "ACCENT", borderColor = C(0.30, 0.30, 0.30),   -- ACCENT | CUSTOM
             point = { "BOTTOMRIGHT", "BOTTOMRIGHT", -40, 140 },      -- the fixed place
@@ -864,6 +870,9 @@ local function BuildDefaults()
             showHealth = false,         -- health % at the right end of the bar
             healthTag = "[hp%]",        -- [hp%] | [hp%:nosign] | [hp]
             healthSize = 0,             -- 0: the name's size - 2
+            raidIcon = true,            -- raid target marker (skull ...)
+            raidIconPos = "ABOVE",      -- ABOVE (the name) | LEFT | RIGHT (of the bar)
+            raidIconSize = 20,
             showElite = true,           -- star right of the bar: elite gold, rare silver, rare elite silver + gold ring, boss red
             eliteSize = 10,
             showQuest = true,           -- quest progress ("2/10") left of the bar
@@ -1524,6 +1533,15 @@ ns.On("ADDON_LOADED", function(name)
             if type(st) == "table" and st.enabled == false then st.enabled = true end
         end
         HUFDB.stanceBarOn = true
+    end
+    -- 29: the target's raid marker moved to the left end of its health bar
+    -- (profiles still on the first default, the top edge)
+    if HUFDB.dataVersion < 29 then
+        for _, p in pairs(HUFDB.profiles or {}) do
+            local r = type(p) == "table" and type(p.units) == "table" and type(p.units.target) == "table" and p.units.target.raidIcon
+            if type(r) == "table" and (r.pos == nil or r.pos == "TOP") then r.pos = "HEALTHLEFT" end
+        end
+        HUFDB.dataVersion = 29
     end
     HUFDB.profiles = HUFDB.profiles or {}
     HUFDB.chars = HUFDB.chars or {}

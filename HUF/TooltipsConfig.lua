@@ -33,6 +33,11 @@ ns.RegisterPage("tooltips", "Tooltips", "utility", function(page)
     L:Check("Player title", G("title"), S("title"),
         "Show a player's title (e.g. \"Private\", \"the Explorer\") with the name. Off: the name alone.")
     L:Check("Show spell ID", G("spellID"), S("spellID"), "The spell's ID under spells and buffs / debuffs.")
+    L:Cycle("Disenchant materials", {
+        { value = "AUTO", text = "When I know Enchanting" },
+        { value = "ON", text = "Always" },
+        { value = "OFF", text = "Never" },
+    }, G("disenchant"), S("disenchant"), "Under green, blue and purple weapons and armour: what disenchanting gives and how likely each is (dust, essence, shard / crystal, by the item's required level).")
 
     local R = UI.Column(page, COL2_X, 0, COL_W)
     R:Header("Look")

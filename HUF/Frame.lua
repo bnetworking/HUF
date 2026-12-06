@@ -213,6 +213,94 @@ local function BuildBar(f, which)
     return bar
 end
 
+-- raid target marker (skull, cross ...) from the game's 4 x 4 sheet. 0.6.10
+-- joined the number to a single-icon file name; nothing showed (the number is
+-- probably secret on Forever, joining it failed quietly). Now:
+--   plain number -> the sheet + its cell's coordinates;
+--   secret number -> the sheet + Texture:SetSpriteSheetCell(idx, 4, 4), else the
+--   game's own SetRaidTargetIconTexture (C side, both take secrets).
+-- Each way tried is logged once per unit in the debug log ("raidicon").
+local RAID_SHEET = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+function ns.SetRaidIcon(tex, unit, fakeIndex)
+    local idx = fakeIndex
+    if idx == nil and unit then
+        local ok, v = pcall(GetRaidTargetIndex, unit)
+        if ok then idx = v end
+    end
+    if type(idx) == "nil" then tex:Hide() return false end
+    local how
+    if not ns.IsSecret(idx) and type(idx) == "number" then
+        local i = idx - 1
+        local col, row = i % 4, math.floor(i / 4)
+        tex:SetTexture(RAID_SHEET)
+        tex:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
+        how = "plain " .. idx
+    else
+        tex:SetTexture(RAID_SHEET)
+        tex:SetTexCoord(0, 1, 0, 1)
+        if tex.SetSpriteSheetCell and pcall(tex.SetSpriteSheetCell, tex, idx, 4, 4) then
+            how = "secret, sprite cell"
+        elseif type(SetRaidTargetIconTexture) == "function" and pcall(SetRaidTargetIconTexture, tex, idx) then
+            how = "secret, SetRaidTargetIconTexture"
+        end
+    end
+    if ns.LogChanged and unit then ns.LogChanged("raidicon:" .. tostring(unit), "raidicon", "%s: marker %s", tostring(unit), how or "secret, no way to draw it") end
+    tex:SetShown(how ~= nil)
+    return how ~= nil
+end
+
+-- where the marker sits on a frame: on the top edge (TOP), in the middle,
+-- outside left / right, or on a top corner
+function ns.PlaceRaidIcon(tex, anchor, pos, size, x, y)
+    tex:ClearAllPoints()
+    tex:SetSize(size, size)
+    x, y = x or 0, y or 0
+    if pos == "HEALTHLEFT" then
+        -- inside the health bar at its left end (unit frames; else the frame's left)
+        local bar = anchor.health or anchor
+        tex:SetPoint("LEFT", bar, "LEFT", x + 2, y)
+    elseif pos == "CENTER" then tex:SetPoint("CENTER", anchor, "CENTER", x, y)
+    elseif pos == "LEFT" then tex:SetPoint("RIGHT", anchor, "LEFT", x - 2, y)
+    elseif pos == "RIGHT" then tex:SetPoint("LEFT", anchor, "RIGHT", x + 2, y)
+    elseif pos == "TOPLEFT" then tex:SetPoint("CENTER", anchor, "TOPLEFT", x, y)
+    elseif pos == "TOPRIGHT" then tex:SetPoint("CENTER", anchor, "TOPRIGHT", x, y)
+    elseif pos == "ABOVE" then tex:SetPoint("BOTTOM", anchor, "TOP", x, y + 2)
+    else tex:SetPoint("CENTER", anchor, "TOP", x, y) end
+end
+
+function Frame.UpdateRaidIcon(f)
+    local r = f.s and f.s.raidIcon
+    if not f.raidIcon then return end
+    if not (r and r.enabled) then f.raidIcon:Hide() return end
+    ns.PlaceRaidIcon(f.raidIcon, f, r.pos, r.size or 16, r.x, r.y)
+    if f.fake then
+        ns.SetRaidIcon(f.raidIcon, nil, f.key == "target" and 8 or nil)    -- skull on the target preview
+    else
+        ns.SetRaidIcon(f.raidIcon, f.hunit)
+    end
+end
+
+-- someone is casting a resurrection on this (dead) unit: the game's rez icon
+-- in the middle of the frame. The answer may be secret: then it only sets the alpha.
+function Frame.UpdateRes(f)
+    local r = f.s and f.s.resIcon
+    local t = f.resIcon
+    if not t then return end
+    if not (r and r.enabled) or not f.hunit or f.fake then t:Hide() return end
+    t:ClearAllPoints()
+    t:SetSize(r.size or 20, r.size or 20)
+    t:SetPoint("CENTER", f, "CENTER", 0, 0)
+    local ok, v = pcall(UnitHasIncomingResurrection, f.hunit)
+    if not ok then t:Hide() return end
+    if IsSecret(v) then
+        t:Show()
+        if t.SetAlphaFromBoolean then t:SetAlphaFromBoolean(v, 1, 0) else t:Hide() end
+    else
+        t:SetAlpha(1)
+        t:SetShown(v == true)
+    end
+end
+
 function Frame.Build(f, key, secure)
     f.key = key
     f.s = ns.UnitSettings(key)
@@ -222,6 +310,14 @@ function Frame.Build(f, key, secure)
 
     f.textLayer = CreateFrame("Frame", nil, f)    -- every text, above both bars
     f.textLayer:SetAllPoints()
+    f.raidLayer = CreateFrame("Frame", nil, f)    -- the raid marker, above texts and cast bar
+    f.raidLayer:SetAllPoints()
+    f.raidLayer:SetFrameLevel(f:GetFrameLevel() + 9)
+    f.raidIcon = f.raidLayer:CreateTexture(nil, "OVERLAY")
+    f.raidIcon:Hide()
+    f.resIcon = f.raidLayer:CreateTexture(nil, "OVERLAY", nil, 1)
+    f.resIcon:SetTexture("Interface\\RaidFrame\\Raid-Icon-Rez")
+    f.resIcon:Hide()
     if key == "pet" then
         f.happyIcon = f.textLayer:CreateTexture(nil, "OVERLAY")
         f.happyIcon:Hide()
@@ -1156,6 +1252,8 @@ function Frame.Update(f)
     Frame.UpdateTexts(f)
     Frame.UpdatePortrait(f)
     Frame.UpdateHappiness(f)
+    Frame.UpdateRaidIcon(f)
+    Frame.UpdateRes(f)
     if not f.fake and f.cast then
         if CastAllowed(f) then ns.Cast.Start(f.cast, f.hunit)
         elseif f.s.castBar and f.s.castBar.enabled then ns.Cast.Stop(f.cast, true) end
@@ -1244,6 +1342,14 @@ local function RefreshUnitAuras(unit)
         Frame.RefreshAuras(f)
     end)
 end
+
+ns.On("INCOMING_RESURRECT_CHANGED", function(unit)
+    ns.ForEachFrame(function(f) if not unit or f.hunit == unit then Frame.UpdateRes(f) end end)
+end)
+
+ns.On("RAID_TARGET_UPDATE", function()
+    ns.ForEachFrame(function(f) if f:IsVisible() then Frame.UpdateRaidIcon(f) end end)
+end)
 
 ns.On("PLAYER_TARGET_CHANGED", function()
     UpdateUnit("target")
