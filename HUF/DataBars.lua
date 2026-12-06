@@ -103,6 +103,18 @@ local function Build()
     bar.bg = bar:CreateTexture(nil, "BACKGROUND")
     bar.bg:SetAllPoints()
     bar.border = ns.UI.Border(bar, 0, 0, 0, 1)
+    -- the free bars' looks (soft ends, a picture under a darkness): ApplyLook below
+    bar.fadeL = bar:CreateTexture(nil, "BACKGROUND")
+    bar.fadeL:SetPoint("TOPLEFT") bar.fadeL:SetPoint("BOTTOMLEFT")
+    bar.fadeR = bar:CreateTexture(nil, "BACKGROUND")
+    bar.fadeR:SetPoint("TOPRIGHT") bar.fadeR:SetPoint("BOTTOMRIGHT")
+    bar.fadeL:Hide() bar.fadeR:Hide()
+    bar.art = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+    bar.art:SetAllPoints()
+    bar.art:Hide()
+    bar.overlay = bar:CreateTexture(nil, "BACKGROUND", nil, -7)
+    bar.overlay:SetAllPoints()
+    bar.overlay:Hide()
     -- the tracking button's slot at the left end (Minimap places it there)
     bar.slot = CreateFrame("Frame", nil, bar)
     bar.slot.bg = bar.slot:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -240,7 +252,17 @@ function DB.Apply()
     e[3]:SetWidth(math.max(1, bs)); e[4]:SetWidth(math.max(1, bs))
     bar:SetHeight(s.height)
     local c = s.bgColor
-    bar.bg:SetColorTexture(c.r, c.g, c.b, s.bgAlpha)
+    -- the same looks as the free data bars (Solid / Soft / Picture / EllesmereUI's)
+    if DB.ApplyLook then
+        DB.ApplyLook({ frame = bar }, { look = s.look or "FLAT", bgColor = c, bgAlpha = s.bgAlpha,
+            softAlpha = s.softAlpha, picture = s.picture, borderSize = bs, artOpacity = s.artOpacity,
+            width = (Minimap:GetWidth() or 140) + 2 * mb, height = s.height })
+        -- its own line thickness (in UI units, matching the map's border)
+        e[1]:SetHeight(math.max(1, bs)); e[2]:SetHeight(math.max(1, bs))
+        e[3]:SetWidth(math.max(1, bs)); e[4]:SetWidth(math.max(1, bs))
+    else
+        bar.bg:SetColorTexture(c.r, c.g, c.b, s.bgAlpha)
+    end
     bar.border:SetShown((s.borderSize or 0) > 0)
     for _, b in pairs(blocks) do
         ns.ApplyFont(b.text, "GLOBAL", s.fontSize, "GLOBAL")
@@ -282,6 +304,8 @@ DB.BAR_DEFAULTS = {
     point = "CENTER", relPoint = "CENTER", x = 0, y = -200,
     width = 185, height = 22,
     look = "FLAT",              -- FLAT (solid colour, a line around it) | SOFT (dark, see-through, faded ends)
+                                -- | PICTURE (a background picture, `picture`, under the darkness) | EUI
+    picture = "Carbon",         -- PICTURE: one of HUF's backgrounds (its own or the game's)
     bgColor = { r = 0.067, g = 0.067, b = 0.067 }, bgAlpha = 0.95, softAlpha = 0.5,
     borderSize = 1,
     visibility = "ALWAYS",      -- ALWAYS | COMBAT | NOCOMBAT | HOVER | NEVER
@@ -531,12 +555,29 @@ local function ApplyLook(rec, cfg)
     local f = rec.frame
     local c = cfg.bgColor
     f.bg:ClearAllPoints()
-    local art = cfg.look == "EUI" and ns.ellesmere
+    -- EllesmereUI's picture while it is installed; without it (or look PICTURE) one of
+    -- HUF's backgrounds, so an EllesmereUI look keeps a picture after it is removed
+    local eui = cfg.look == "EUI" and ns.ellesmere
+    local pic = not eui and (cfg.look == "PICTURE" or cfg.look == "EUI")
+        and ns.Background and ns.Background(cfg.picture or "Carbon")
+    if pic and not pic.path then pic = nil end
+    local art = eui or pic
     f.art:SetShown(art and true or false)
     f.overlay:SetShown(art and true or false)
     if art then
-        f.art:SetTexture(EUI_ART)
-        ArtCoords(f.art, cfg.width, cfg.height)
+        if eui then
+            f.art:SetTexture(EUI_ART)
+            f.art:SetHorizTile(false) f.art:SetVertTile(false)
+            ArtCoords(f.art, cfg.width, cfg.height)
+        elseif pic.tile then
+            f.art:SetTexture(pic.path, "REPEAT", "REPEAT")
+            f.art:SetHorizTile(true) f.art:SetVertTile(true)
+            f.art:SetTexCoord(0, 1, 0, 1)
+        else
+            f.art:SetTexture(pic.path)
+            f.art:SetHorizTile(false) f.art:SetVertTile(false)
+            f.art:SetTexCoord(0, 1, 0, 1)
+        end
         f.art:SetAlpha(cfg.artOpacity or 1)
         f.overlay:SetColorTexture(0, 0, 0, cfg.softAlpha or 0.5)
         f.overlay:SetAlpha(cfg.artOpacity or 1)
@@ -579,6 +620,8 @@ local function ApplyLook(rec, cfg)
     e[1]:SetHeight(t); e[2]:SetHeight(t)
     e[3]:SetWidth(t); e[4]:SetWidth(t)
 end
+
+DB.ApplyLook = ApplyLook      -- the minimap data bar uses it too
 
 local function BarFrame(cfg)
     local rec = recs[cfg]

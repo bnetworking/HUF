@@ -337,6 +337,211 @@ local function Push(key, data)
 end
 
 ---------------------------------------------------------------------------
+-- Valuable loot alert (options alertAH / alertVendor): an item whose looted count is worth at
+-- least alertAHMin gold at the auction house (Auctionator's price) or alertVendorMin gold at a
+-- vendor also shows as a row of its own - at the top of the screen, under the raid warnings or
+-- where it was moved (alertWhere RAID | TOP | CUSTOM) - with a border (alertBorder: QUALITY, the default, | COLOR in
+-- alertColor | OFF) of alertBorderSize px.
+---------------------------------------------------------------------------
+local ALERT_ROWS, ALERT_EXTRA = 3, 3   -- rows at once, s longer than the feed's
+local function AlertEdge() return math.max(1, tonumber(Cfg().alertBorderSize) or 2) end
+local alert
+local alertActive = {}
+
+function LF.AlertFrame() return alert end
+
+function LF.PlaceAlert()
+    if not alert then return end
+    local c = Cfg()
+    alert:ClearAllPoints()
+    local where = c.alertWhere or "RAID"
+    if where == "RAID" and RaidWarningFrame then
+        alert:SetPoint("TOP", RaidWarningFrame, "BOTTOM", 0, -4)
+    elseif where == "CUSTOM" and c.alertPoint then
+        local p = c.alertPoint
+        alert:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
+    else
+        alert:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    end
+    alert:SetSize(c.width, ALERT_ROWS * c.height + (ALERT_ROWS - 1) * (c.spacing or 2))
+end
+
+local function AlertLayout()
+    local c = Cfg()
+    -- room for the border (and the glow) between two alerts
+    local pad = AlertEdge()
+    if (c.alertStyle or "LINE") ~= "LINE" then pad = math.max(pad, tonumber(c.alertGlowSize) or 10) end
+    for i, row in ipairs(alertActive) do
+        row:ClearAllPoints()
+        row:SetPoint("TOP", alert, "TOP", 0, -(i - 1) * (c.height + (c.spacing or 2) + 2 * pad))
+    end
+end
+
+local function AlertRelease(i)
+    local row = table.remove(alertActive, i)
+    row:Hide()
+    if row.alertFx then row.alertFx.pulse:Stop() row.alertFx:Hide() end   -- (the row goes back to the feed)
+    if row.hover and GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+    row.key, row.data, row.hover = nil, nil, nil
+    row:EnableMouse(false)
+    row:SetParent(anchor)
+    pool[#pool + 1] = row
+end
+
+local function AlertUpdate()
+    local now = GetTime()
+    for i = #alertActive, 1, -1 do
+        local row = alertActive[i]
+        if row.hover then row.expire = math.max(row.expire, now + 1) end
+        local left = row.expire - now
+        if row.hover then
+            row:SetAlpha(1)
+        elseif left <= 0 then
+            local a = 1 + left / FADE_OUT
+            if a <= 0 then AlertRelease(i) AlertLayout() else row:SetAlpha(a) end
+        else
+            row:SetAlpha(math.min(1, (now - row.born) / FADE_IN))
+        end
+    end
+    if #alertActive == 0 then alert:SetScript("OnUpdate", nil) end
+end
+
+-- the alert's border effects, on a frame of their own over the row (so they pulse together):
+-- a line (alertBorderSize px) and / or a soft glow fading outward (alertGlowSize px),
+-- alertStyle LINE | GLOW | BOTH, pulsing with alertPulse
+local WHITE = "Interface\Buttons\WHITE8X8"
+
+local function Gradient(tex, orient, r, g, b, a1, a2)
+    tex:SetTexture(WHITE)
+    tex:SetBlendMode("ADD")
+    if CreateColor and tex.SetGradient then
+        local ok = pcall(tex.SetGradient, tex, orient, CreateColor(r, g, b, a1), CreateColor(r, g, b, a2))
+        if ok then return end
+    end
+    if tex.SetGradientAlpha then pcall(tex.SetGradientAlpha, tex, orient, r, g, b, a1, r, g, b, a2) return end
+    tex:SetVertexColor(r, g, b, (a1 + a2) / 2)
+end
+
+local function AlertFx(row)
+    local fx = row.alertFx
+    if fx then return fx end
+    fx = CreateFrame("Frame", nil, row)
+    fx:SetAllPoints(row)
+    fx:SetFrameLevel(row:GetFrameLevel() + 2)
+    fx.line, fx.glow = {}, {}
+    for k = 1, 4 do
+        fx.line[k] = fx:CreateTexture(nil, "OVERLAY", nil, 7)
+        fx.glow[k] = fx:CreateTexture(nil, "BACKGROUND")
+    end
+    local ag = fx:CreateAnimationGroup()
+    local a = ag:CreateAnimation("Alpha")
+    a:SetFromAlpha(1) a:SetToAlpha(0.25)
+    a:SetDuration(0.55)
+    if a.SetSmoothing then a:SetSmoothing("IN_OUT") end
+    ag:SetLooping("BOUNCE")
+    fx.pulse = ag
+    row.alertFx = fx
+    return fx
+end
+
+local function AlertBorder(row)
+    local c = Cfg()
+    local mode = c.alertBorder or "QUALITY"
+    for _, tex in ipairs(row.edges) do tex:Hide() end      -- (the feed's quality border: not on an alert)
+    local fx = AlertFx(row)
+    if mode == "OFF" then fx.pulse:Stop() fx:Hide() return end
+    local r, g, b
+    if mode == "QUALITY" then
+        r, g, b = row.r or 1, row.g or 1, row.b or 1
+    else
+        local col = c.alertColor or { r = 0.25, g = 0.55, b = 1 }
+        r, g, b = col.r, col.g, col.b
+    end
+    local style = c.alertStyle or "LINE"
+    -- the line, outside the row
+    local e, t = fx.line, AlertEdge()
+    for _, tex in ipairs(e) do tex:ClearAllPoints() tex:SetShown(style ~= "GLOW") tex:SetColorTexture(r, g, b, 1) end
+    e[1]:SetPoint("TOPLEFT", row, "TOPLEFT", -t, t) e[1]:SetPoint("TOPRIGHT", row, "TOPRIGHT", t, t) e[1]:SetHeight(t)
+    e[2]:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", -t, -t) e[2]:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", t, -t) e[2]:SetHeight(t)
+    e[3]:SetPoint("TOPLEFT", e[1], "BOTTOMLEFT") e[3]:SetPoint("BOTTOMLEFT", e[2], "TOPLEFT") e[3]:SetWidth(t)
+    e[4]:SetPoint("TOPRIGHT", e[1], "BOTTOMRIGHT") e[4]:SetPoint("BOTTOMRIGHT", e[2], "TOPRIGHT") e[4]:SetWidth(t)
+    -- the glow: strong at the row's edge, gone G px out (the top / bottom ones reach over the corners)
+    local G = math.max(2, tonumber(c.alertGlowSize) or 10)
+    local gl = fx.glow
+    for _, tex in ipairs(gl) do tex:ClearAllPoints() tex:SetShown(style ~= "LINE") end
+    if style ~= "LINE" then
+        gl[1]:SetPoint("BOTTOMLEFT", row, "TOPLEFT", -G, 0) gl[1]:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", G, 0) gl[1]:SetHeight(G)
+        Gradient(gl[1], "VERTICAL", r, g, b, 0.9, 0)
+        gl[2]:SetPoint("TOPLEFT", row, "BOTTOMLEFT", -G, 0) gl[2]:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", G, 0) gl[2]:SetHeight(G)
+        Gradient(gl[2], "VERTICAL", r, g, b, 0, 0.9)
+        gl[3]:SetPoint("TOPRIGHT", row, "TOPLEFT", 0, 0) gl[3]:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", 0, 0) gl[3]:SetWidth(G)
+        Gradient(gl[3], "HORIZONTAL", r, g, b, 0, 0.9)
+        gl[4]:SetPoint("TOPLEFT", row, "TOPRIGHT", 0, 0) gl[4]:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 0, 0) gl[4]:SetWidth(G)
+        Gradient(gl[4], "HORIZONTAL", r, g, b, 0.9, 0)
+    end
+    fx:SetAlpha(1)
+    fx:Show()
+    if c.alertPulse ~= false then
+        if not fx.pulse:IsPlaying() then fx.pulse:Play() end
+    else
+        fx.pulse:Stop()
+    end
+end
+
+function LF.ShowAlert(key, data)
+    local c = Cfg()
+    if not anchor then return end
+    if not alert then
+        alert = CreateFrame("Frame", "HUF_LootAlert", UIParent)
+        alert:SetFrameStrata("HIGH")
+        alert:EnableMouse(false)
+        LF.PlaceAlert()
+    end
+    alert:Show()
+    local now = GetTime()
+    for i, row in ipairs(alertActive) do
+        if row.key == key then          -- more of the same: one row
+            row.data.count = (row.data.count or 1) + (data.count or 1)
+            row.expire = now + c.duration + ALERT_EXTRA
+            row:SetAlpha(1)
+            Draw(row)
+            return
+        end
+    end
+    while #alertActive >= ALERT_ROWS do AlertRelease(#alertActive) end
+    local row = NewRow()
+    row:SetParent(alert)
+    row.key, row.data = key, data
+    row:EnableMouse(data.link and c.tooltips and true or false)
+    row.r, row.g, row.b = data.r, data.g, data.b
+    row.two = data.two
+    StyleRow(row)
+    AlertBorder(row)
+    Draw(row)
+    row.born, row.expire = now, now + c.duration + ALERT_EXTRA
+    row:SetAlpha(0)
+    row:Show()
+    table.insert(alertActive, 1, row)
+    AlertLayout()
+    alert:SetScript("OnUpdate", AlertUpdate)
+    if c.alertSound and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.UI_EPICLOOT_TOAST or 31578, "Master") end
+end
+
+-- worth an alert? the price of one that triggered it (nil: no alert)
+function LF.AlertPrice(link, quality, sellPrice, count)
+    local c = Cfg()
+    count = math.max(1, count or 1)
+    if c.alertAH and (quality or 0) > 0 and link then
+        local ah = AuctionPrice(link)
+        if ah and ah * count >= (tonumber(c.alertAHMin) or 0) * 10000 then return ah end
+    end
+    if c.alertVendor and (sellPrice or 0) > 0 and sellPrice * count >= (tonumber(c.alertVendorMin) or 0) * 10000 then
+        return sellPrice
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
 -- Sources
 ---------------------------------------------------------------------------
 -- who: the looter's shown name for someone else's loot (nil: your own);
@@ -356,7 +561,14 @@ local function ShowItem(link, count, retried, who, class)
     local r, g, b = QualityColor(quality)
     local hex = ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
     local text = hex .. name .. "|r"
-    Push("item:" .. name .. (who and ("@" .. who) or ""), {
+    local key = "item:" .. name .. (who and ("@" .. who) or "")
+    -- worth an alert: the same row there too, with the price that triggered it
+    local each = LF.AlertPrice(link, quality, sellPrice, count)
+    if each then
+        LF.ShowAlert(key, { icon = icon, text = text, r = r, g = g, b = b, count = count, link = link, two = true,
+            who = LF.Recipient(who, class), price = function() return each end, total = function(n) return n end })
+    end
+    Push(key, {
         icon = icon, text = text, r = r, g = g, b = b, count = count, link = link, two = true,
         who = LF.Recipient(who, class),
         -- the price of one: Auctionator's (option on, a price known; never for grey
@@ -736,6 +948,12 @@ end
 function LF.Apply()
     if not ns.db then return end
     local c = Cfg()
+    -- the alert border's default became the rarity colour: once, a saved blue (the old default) follows
+    -- (alertBorderV is not in the defaults, so it is only set here)
+    if c.alertBorderV ~= 2 then
+        if c.alertBorder == "COLOR" then c.alertBorder = "QUALITY" end
+        c.alertBorderV = 2
+    end
     events:UnregisterAllEvents()
     if c.fastLoot then events:RegisterEvent("LOOT_READY") end
     if c.enabled then
@@ -754,8 +972,14 @@ function LF.Apply()
         for _, row in ipairs(active) do StyleRow(row) end
         while #active > math.max(1, c.maxRows) do Release(#active) end
         Layout()
+        if alert then
+            LF.PlaceAlert()
+            for _, row in ipairs(alertActive) do StyleRow(row) AlertBorder(row) end
+            AlertLayout()
+        end
     elseif anchor then
         for i = #active, 1, -1 do Release(i) end
+        for i = #alertActive, 1, -1 do AlertRelease(i) end
         anchor:Hide()
     end
 end
@@ -774,6 +998,14 @@ local SAMPLES = {
 function LF.ShowExamples()
     local c = Cfg()
     if not c.enabled then return end
+    if c.alertAH or c.alertVendor then
+        local r, g, b = QualityColor(4)
+        C_Timer.After(0.5, function()
+            LF.ShowAlert("sample:alert", { icon = "Interface\\Icons\\INV_Jewelry_Necklace_07",
+                text = ("|cff%02x%02x%02xSample Pendant|r"):format(r * 255, g * 255, b * 255), r = r, g = g, b = b, count = 1,
+                two = true, who = LF.Recipient(), price = function() return 1234500 end, total = function(n) return n end })
+        end)
+    end
     for i, s in ipairs(SAMPLES) do
         C_Timer.After((i - 1) * 0.25, function()
             if s.key == "item" then

@@ -123,7 +123,7 @@ function ns.BuildLootFeedTile(page, x, y, w, h)
     local ex = UI.Button(tile, inner, "Show Examples", function() if LF then LF.ShowExamples() end end)
     UI.Tooltip(ex, "Show Examples", "A few made-up rows (items of each quality, money, reputation, a skill up, a currency) to look at the style.")
     local adv = UI.Button(tile, inner, "Advanced Options", function() ns.ShowLootFeedWindow() end)
-    UI.Tooltip(adv, "Advanced Options", "Opens a window with more options: text font and size, accent colour and position, which gains are shown, grow direction, spacing and background.")
+    UI.Tooltip(adv, "Advanced Options", "Opens a window with more options: text font and size, accent colour and position, which gains are shown, grow direction, spacing and background, and the valuable loot alert.")
     Gated(Pair(L, tile, ex, adv))
 
     table.insert(page.widgets, { Refresh = function()
@@ -194,13 +194,57 @@ ns.RegisterPage("lootfeed", "Loot Feed", "hidden", function(page)
     R:Space(4)
     Tip(R:Button("Show Examples", function() if ns.LootFeed then ns.LootFeed.ShowExamples() end end), "Show Examples",
         "A few made-up rows to look at the style.")
+
+    -- valuable loot alert (LootFeed.lua)
+    local V = UI.Column(page, 2 * (W + 30), 0, W)
+    V:Header("Valuable Loot Alert")
+    local function Re(k) return function(v) C()[k] = v if ns.LootFeed then ns.LootFeed.Apply() end end end
+    local ahOn = V:Check("Auction value alert", G("alertAH"), Re("alertAH"),
+        "A looted item worth at least this much at the auction house (Auctionator's last scan; the looted count times one) also shows with the raid warnings, with a border. Needs Auctionator; not for grey items.")
+    local ahMin = V:Add(NumBox(page, W, "Auction value (gold)", "alertAHMin", 1, 9999, "The least auction value (gold) for an alert."), UI.ROW + 2)
+    V:Check("Vendor value alert", G("alertVendor"), Re("alertVendor"),
+        "A looted item a vendor pays at least this much for (the looted count times one) also shows with the raid warnings, with a border.")
+    local vMin = V:Add(NumBox(page, W, "Vendor value (gold)", "alertVendorMin", 1, 9999, "The least vendor value (gold) for an alert."), UI.ROW + 2)
+    V:Cycle("Place", {
+        { value = "RAID", text = "With the raid warnings" },
+        { value = "TOP", text = "Top of the screen" },
+        { value = "CUSTOM", text = "Where I move it (unlock mode)" },
+    }, G("alertWhere"), Re("alertWhere"), "Where the alert shows: with the raid warnings (right under their text, and along if another addon moves them), at the top of the screen, or \"Where I move it\": move it in unlock mode (/huf unlock).")
+    local bColor
+    V:Cycle("Border", {
+        { value = "QUALITY", text = "Item quality colour" },
+        { value = "COLOR", text = "Colour (below)" },
+        { value = "OFF", text = "Off" },
+    }, G("alertBorder"), function(v) C().alertBorder = v UI.SetActive(bColor, v == "COLOR") if ns.LootFeed then ns.LootFeed.Apply() end end,
+        "The border around the alert: the item's quality colour (green, blue, purple ...), a colour of your own, or none.")
+    bColor = Tip(V:Color("Border colour", Opt("alertColor")), "Border colour", "The alert's border while Border is \"Colour\".")
+    local glowSz
+    V:Cycle("Border style", {
+        { value = "LINE", text = "Line" },
+        { value = "GLOW", text = "Glow" },
+        { value = "BOTH", text = "Line and glow" },
+    }, G("alertStyle"), function(v) C().alertStyle = v UI.SetActive(glowSz, v ~= "LINE") if ns.LootFeed then ns.LootFeed.Apply() end end,
+        "Line: a sharp border. Glow: a soft light around the alert, fading outward. Both together. In the border's colour (your own or the item's quality colour).")
+    local tg, ts = G("alertBorderSize"), Re("alertBorderSize")
+    Tip(V:Slider("Border thickness", 1, 6, 1, tg, ts), "Border thickness", "Width of the alert's line in pixels.")
+    local gg, gs = G("alertGlowSize"), Re("alertGlowSize")
+    glowSz = Tip(V:Slider("Glow size", 4, 24, 1, gg, gs), "Glow size", "How far the glow reaches out from the alert, in pixels.")
+    V:Check("Pulsing border", G("alertPulse"), Re("alertPulse"), "The border (line and glow) pulses while the alert shows.")
+    V:Check("Sound", G("alertSound"), S("alertSound"), "A sound with each alert.")
+    table.insert(page.widgets, { Refresh = function()
+        UI.SetActive(bColor, (C().alertBorder or "QUALITY") == "COLOR")
+        UI.SetActive(glowSz, (C().alertStyle or "LINE") ~= "LINE")
+        UI.SetActive(ahOn, ns.LootFeed and ns.LootFeed.HasAuctionator() or false)
+        UI.SetActive(ahMin, C().alertAH and true or false)
+        UI.SetActive(vMin, C().alertVendor and true or false)
+    end })
 end)
 
 local win
 function ns.ShowLootFeedWindow()
     if not win then
         win = CreateFrame("Frame", "HUF_LootFeedSettings", UIParent)
-        win:SetSize(660, 420)
+        win:SetSize(990, 520)
         win:SetPoint("CENTER", 0, 10)
         win:SetFrameStrata("DIALOG")
         win:SetToplevel(true)
@@ -219,7 +263,7 @@ function ns.ShowLootFeedWindow()
         close:SetPoint("TOPRIGHT", -6, -6)
         local body = CreateFrame("Frame", nil, win)
         body:SetPoint("TOPLEFT", 12, -38)
-        body:SetSize(636, 370)
+        body:SetSize(966, 470)
         body.widgets = {}
         local page = ns.configPages and ns.configPages.lootfeed
         if page then
