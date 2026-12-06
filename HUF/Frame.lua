@@ -255,7 +255,11 @@ function ns.PlaceRaidIcon(tex, anchor, pos, size, x, y)
     tex:ClearAllPoints()
     tex:SetSize(size, size)
     x, y = x or 0, y or 0
-    if pos == "CENTER" then tex:SetPoint("CENTER", anchor, "CENTER", x, y)
+    if pos == "HEALTHLEFT" then
+        -- inside the health bar at its left end (unit frames; else the frame's left)
+        local bar = anchor.health or anchor
+        tex:SetPoint("LEFT", bar, "LEFT", x + 2, y)
+    elseif pos == "CENTER" then tex:SetPoint("CENTER", anchor, "CENTER", x, y)
     elseif pos == "LEFT" then tex:SetPoint("RIGHT", anchor, "LEFT", x - 2, y)
     elseif pos == "RIGHT" then tex:SetPoint("LEFT", anchor, "RIGHT", x + 2, y)
     elseif pos == "TOPLEFT" then tex:SetPoint("CENTER", anchor, "TOPLEFT", x, y)

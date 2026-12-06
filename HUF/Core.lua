@@ -410,6 +410,7 @@ local function BuildDefaults()
     u.target.health.gradEndAccent = false
     u.target.texts.health = Texts({ BOTTOMRIGHT = { "[hp] ([hp%])", 24 } })
     u.target.texts.power = Texts({ BOTTOMLEFT = { "[levelclass:color] | [name]", 12 } })
+    u.target.raidIcon.pos = "HEALTHLEFT"      -- raid marker at the left end of the health bar
     -- combo points (rogue, cat druid): a row of points above the frame
     u.target.combo = { enabled = true, pos = "ABOVE", x = 0, y = 2, width = 0, height = 5, gap = 2,
                        color = C(1.00, 0.82, 0.10), bgAlpha = 0.6, hideEmpty = true }
@@ -1483,6 +1484,15 @@ ns.On("ADDON_LOADED", function(name)
             end
         end
         HUFDB.dataVersion = 28
+    end
+    -- 29: the target's raid marker moved to the left end of its health bar
+    -- (profiles still on the first default, the top edge)
+    if HUFDB.dataVersion < 29 then
+        for _, p in pairs(HUFDB.profiles or {}) do
+            local r = type(p) == "table" and type(p.units) == "table" and type(p.units.target) == "table" and p.units.target.raidIcon
+            if type(r) == "table" and (r.pos == nil or r.pos == "TOP") then r.pos = "HEALTHLEFT" end
+        end
+        HUFDB.dataVersion = 29
     end
     HUFDB.profiles = HUFDB.profiles or {}
     HUFDB.chars = HUFDB.chars or {}
