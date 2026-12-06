@@ -727,6 +727,7 @@ local function FramePage(f, key)
     L:Cycle("Raid marker (skull ...)", {
         { value = "OFF", text = "Off" },
         { value = "TOP", text = "On the top edge" },
+        { value = "HEALTHLEFT", text = "Left end of the health bar" },
         { value = "CENTER", text = "In the middle" },
         { value = "TOPLEFT", text = "Top left corner" },
         { value = "TOPRIGHT", text = "Top right corner" },

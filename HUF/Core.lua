@@ -410,6 +410,7 @@ local function BuildDefaults()
     u.target.health.gradEndAccent = false
     u.target.texts.health = Texts({ BOTTOMRIGHT = { "[hp] ([hp%])", 24 } })
     u.target.texts.power = Texts({ BOTTOMLEFT = { "[levelclass:color] | [name]", 12 } })
+    u.target.raidIcon.pos = "HEALTHLEFT"      -- raid marker at the left end of the health bar
     -- combo points (rogue, cat druid): a row of points above the frame
     u.target.raidIcon = { enabled = true, pos = "LEFT", size = 30, x = 0, y = 0 }   -- big, left of the frame
     u.target.combo = { enabled = true, pos = "ABOVE", x = 0, y = 2, width = 0, height = 5, gap = 2,
@@ -614,6 +615,7 @@ local function BuildDefaults()
             anchor = "CURSOR_RIGHT",     -- CURSOR_LEFT | CURSOR_RIGHT | FIXED
             combatFixed = true,          -- in combat at the fixed place
             targetOfTarget = true, title = false, spellID = true,
+  disenchant = "AUTO",   -- what an item disenchants into: AUTO (when you know Enchanting) | ON | OFF
             bgColor = C(0.05, 0.05, 0.06), bgAlpha = 0.85,
             border = "ACCENT", borderColor = C(0.30, 0.30, 0.30),   -- ACCENT | CUSTOM
             point = { "BOTTOMRIGHT", "BOTTOMRIGHT", -40, 140 },      -- the fixed place
@@ -1501,6 +1503,15 @@ ns.On("ADDON_LOADED", function(name)
             end
         end
         HUFDB.raidMarkerDefaults = true
+    end
+    -- 29: the target's raid marker moved to the left end of its health bar
+    -- (profiles still on the first default, the top edge)
+    if HUFDB.dataVersion < 29 then
+        for _, p in pairs(HUFDB.profiles or {}) do
+            local r = type(p) == "table" and type(p.units) == "table" and type(p.units.target) == "table" and p.units.target.raidIcon
+            if type(r) == "table" and (r.pos == nil or r.pos == "TOP") then r.pos = "HEALTHLEFT" end
+        end
+        HUFDB.dataVersion = 29
     end
     HUFDB.profiles = HUFDB.profiles or {}
     HUFDB.chars = HUFDB.chars or {}
