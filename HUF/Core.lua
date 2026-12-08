@@ -228,8 +228,21 @@ function ns.FontPath(name)
     return ns.fonts[1].path        -- a font that is gone (e.g. Expressway without EllesmereUI): HUF's default
 end
 
+-- EllesmereUI's bar textures (saved as "EUI <name>") while EllesmereUI isn't
+-- installed: HUF's closest own texture instead of a flat fill (the saved choice
+-- stays, so EllesmereUI's comes back with it)
+local EUI_STANDIN = {
+    atrocity = "Smooth", beautiful = "Gloss", divide = "Bevel", fade = "Fade", ["fade-right"] = "Fade",
+    glass = "Gloss", ["gradient-bt"] = "Smooth", ["gradient-lr"] = "Smooth", ["gradient-rl"] = "Smooth",
+    ["gradient-sharp"] = "Bevel", ["gradient-tb"] = "Smooth", matte = "Matte", plating = "Brushed",
+    sheer = "Soft", melli = "Smooth",
+}
 function ns.TexturePath(name)
     local e = Lookup(ns.textures, name)
+    if not e and type(name) == "string" and name:find("^EUI ") then
+        local key = name:sub(5):lower():gsub(" ", "-")
+        e = Lookup(ns.textures, EUI_STANDIN[key] or "Flat")
+    end
     return e and e.path or "Interface\\Buttons\\WHITE8X8"
 end
 
@@ -653,6 +666,15 @@ local function BuildDefaults()
             sources = { items = true, money = true, reputation = true, currency = true, skills = true },
             -- who: loot of SELF | TEAM (MMT team) | GROUP; not set: TEAM with MMT loaded, else SELF (LootFeed.Who)
             classColors = true,         -- others' names in their class colour
+            -- valuable loot alert: a looted item worth at least ...Min gold (count x one) also shows
+            -- at the top of the screen with a border (LootFeed.lua)
+            alertAH = false, alertAHMin = 10, alertVendor = false, alertVendorMin = 1,
+            alertWhere = "RAID",        -- RAID (with the raid warnings, just under their text) | TOP (top centre) | CUSTOM (alertPoint, unlock mode)
+            alertPoint = { "TOP", "TOP", 0, -120 },
+            alertBorder = "QUALITY",    -- QUALITY (the item's rarity colour) | COLOR (alertColor) | OFF
+            alertColor = C(0.25, 0.55, 1.00), alertBorderSize = 2, alertSound = true,
+            alertStyle = "LINE",        -- LINE | GLOW (soft, fading outward) | BOTH
+            alertGlowSize = 10, alertPulse = false,
         },
         -- UI scale below the game's 0.64 (UIScale.lua); off: the game's own UI Scale
         uiScale = { enabled = false, scale = 0.64 },
