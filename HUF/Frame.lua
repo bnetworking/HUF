@@ -213,39 +213,52 @@ local function BuildBar(f, which)
     return bar
 end
 
--- raid target marker (skull, cross ...) from the game's 4 x 4 sheet. 0.6.10
--- joined the number to a single-icon file name; nothing showed (the number is
--- probably secret on Forever, joining it failed quietly). Now:
---   plain number -> the sheet + its cell's coordinates;
---   secret number -> the sheet + Texture:SetSpriteSheetCell(idx, 4, 4), else the
---   game's own SetRaidTargetIconTexture (C side, both take secrets).
--- Each way tried is logged once per unit in the debug log ("raidicon").
-local RAID_SHEET = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+-- raid target marker (skull, cross ...). Returns true when shown.
+local RAID_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+local RAID_SHEET = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"   -- 4 x 4, the 8 markers in rows 1-2
+-- a readable number: cut from the game's marker sheet; a secret one (this client
+-- can keep it secret): the game's own helper, the sheet's cell, the single file -
+-- the first the texture takes. What happened is logged once per change.
+local function DrawSecret(tex, idx)
+    -- the game's helper only picks the sheet's part (its own icons have the sheet
+    -- loaded already): the sheet first
+    tex:SetTexture(RAID_SHEET)
+    if SetRaidTargetIconTexture and pcall(SetRaidTargetIconTexture, tex, idx) then return "game helper" end
+    if tex.SetSpriteSheetCell then
+        tex:SetTexture(RAID_SHEET)
+        if pcall(tex.SetSpriteSheetCell, tex, idx, 4, 4) then return "sheet cell" end
+    end
+    tex:SetTexCoord(0, 1, 0, 1)
+    if pcall(function() tex:SetTexture(RAID_ICON .. idx) end) then return "file" end
+    return nil
+end
 function ns.SetRaidIcon(tex, unit, fakeIndex)
     local idx = fakeIndex
+    local okCall = true
     if idx == nil and unit then
         local ok, v = pcall(GetRaidTargetIndex, unit)
+        okCall = ok
         if ok then idx = v end
     end
-    if type(idx) == "nil" then tex:Hide() return false end
+    local secret = idx ~= nil and ns.IsSecret(idx)
     local how
-    if not ns.IsSecret(idx) and type(idx) == "number" then
+    if idx == nil then
+        how = nil
+    elseif not secret and type(idx) == "number" and idx >= 1 and idx <= 8 then
         local i = idx - 1
-        local col, row = i % 4, math.floor(i / 4)
+        local l, t = (i % 4) * 0.25, math.floor(i / 4) * 0.25
         tex:SetTexture(RAID_SHEET)
-        tex:SetTexCoord(col / 4, (col + 1) / 4, row / 4, (row + 1) / 4)
-        how = "plain " .. idx
-    else
-        tex:SetTexture(RAID_SHEET)
-        tex:SetTexCoord(0, 1, 0, 1)
-        if tex.SetSpriteSheetCell and pcall(tex.SetSpriteSheetCell, tex, idx, 4, 4) then
-            how = "secret, sprite cell"
-        elseif type(SetRaidTargetIconTexture) == "function" and pcall(SetRaidTargetIconTexture, tex, idx) then
-            how = "secret, SetRaidTargetIconTexture"
-        end
+        tex:SetTexCoord(l, l + 0.25, t, t + 0.25)
+        how = "sheet"
+    elseif secret then
+        how = DrawSecret(tex, idx)
     end
-    if ns.LogChanged and unit then ns.LogChanged("raidicon:" .. tostring(unit), "raidicon", "%s: marker %s", tostring(unit), how or "secret, no way to draw it") end
     tex:SetShown(how ~= nil)
+    if unit and ns.LogChanged then
+        ns.LogChanged("raidicon:" .. tostring(unit), "frames", "raid marker %s: call %s, index %s -> %s",
+            tostring(unit), okCall and "ok" or "failed",
+            idx == nil and "none" or (secret and "secret" or tostring(idx)), how or "hidden")
+    end
     return how ~= nil
 end
 
