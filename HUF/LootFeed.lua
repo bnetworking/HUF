@@ -507,7 +507,7 @@ end
 -- the alert's border effects, on a frame of their own over the row (so they pulse together):
 -- a line (alertBorderSize px) and / or a soft glow fading outward (alertGlowSize px),
 -- alertStyle LINE | GLOW | BOTH, pulsing with alertPulse
-local WHITE = "Interface\Buttons\WHITE8X8"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function Gradient(tex, orient, r, g, b, a1, a2)
     tex:SetTexture(WHITE)
