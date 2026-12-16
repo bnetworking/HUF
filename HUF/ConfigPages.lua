@@ -468,7 +468,7 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
     -- frame Ellesmere has off can be turned on), and while EllesmereUI
     -- Nameplates is loaded, whether to turn it off (two plates otherwise)
     local dlg
-    local MAX_ROWS, MAX_EXTRA = 20, 6
+    local MAX_ROWS, MAX_EXTRA = 20, 6     -- rows made up front; more are added when a text has more parts
     local function ImportWindow()
         if dlg then return dlg end
         local f = CreateFrame("Frame", "HUFEllesmereImportFrame", UIParent)
@@ -488,6 +488,7 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
             row.check = UI.Check(f, 368, "", function() return row.on end, function(v) row.on = v end)
             return row
         end
+        f.NewRow = NewRow
         for i = 1, MAX_ROWS do f.rows[i] = NewRow() end
         for i = 1, MAX_EXTRA do f.extras[i] = NewRow() end
         local function Accept()
@@ -542,6 +543,14 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
             y = y - (UI.ROW - 2)
         end
         f.all.label:SetText("Untick all")
+        -- a row for every part (0.7.5: there were 20, later parts - biomes,
+        -- other addons' places, click-cast - were left out silently); two
+        -- columns when the list is long
+        while #f.rows < #parts do f.rows[#f.rows + 1] = f.NewRow() end
+        local cols = #parts > 14 and 2 or 1
+        local perCol = math.ceil(#parts / cols)
+        f:SetWidth(cols == 2 and 780 or 400)
+        local top, lowest = y, y
         for i, row in ipairs(f.rows) do
             local part = parts[i]
             row.part = part
@@ -549,11 +558,17 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
                 row.on = true
                 row.check.label:SetText(part.on and part.title
                     or (part.title .. "  |cff888888(" .. part.why .. ": imported as off)|r"))
-                Place(row)
+                local col, line = math.floor((i - 1) / perCol), (i - 1) % perCol
+                row.check:ClearAllPoints()
+                row.check:SetPoint("TOPLEFT", 16 + col * 380, top - line * (UI.ROW - 2))
+                row.check.Refresh()
+                row.check:Show()
+                lowest = math.min(lowest, top - (line + 1) * (UI.ROW - 2))
             else
                 row.check:Hide()
             end
         end
+        y = lowest
         -- an EllesmereUI module drawing the same thing: offer to turn it off
         y = y - 8
         local loaded = C_AddOns and C_AddOns.IsAddOnLoaded
