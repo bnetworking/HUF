@@ -245,6 +245,14 @@ function ns.ExportProfile()
     changed._extra = Extra()
     changed._extra.profile = ns.CurrentProfileName()     -- the exporter's profile name (offered on import)
     Ser(changed, out, 0)
+    -- the log: which parts the text carries (biomes in detail: a reported gap)
+    local keys = {}
+    for k in pairs(changed) do if k ~= "_extra" then keys[#keys + 1] = tostring(k) end end
+    table.sort(keys)
+    local b = changed.biomes
+    ns.Log("config", "export from %s: %s; biomes=%s", tostring(changed._extra.profile), table.concat(keys, ","),
+        type(b) == "table" and ("enabled=" .. tostring(b.enabled) .. " point=" .. (type(b.point) == "table"
+            and (tostring(b.point[1]) .. "," .. tostring(b.point[2]) .. "," .. tostring(b.point[3]) .. "," .. tostring(b.point[4])) or "default")) or "all default")
     return PREFIX .. Encode(table.concat(out))
 end
 
@@ -354,6 +362,10 @@ function ns.MergeParts(_, parts, chosen)
         end
     end
     if next(extra) then final._extra = extra end
+    local b = final.biomes
+    ns.Log("config", "import: %d parts chosen; biomes enabled=%s point=%s", (function() local n = 0 for i in pairs(chosen) do if chosen[i] then n = n + 1 end end return n end)(),
+        tostring(type(b) == "table" and b.enabled), type(b) == "table" and type(b.point) == "table"
+            and (tostring(b.point[1]) .. "," .. tostring(b.point[3]) .. "," .. tostring(b.point[4])) or "none")
     return final
 end
 

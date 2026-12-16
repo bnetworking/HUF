@@ -125,41 +125,101 @@ end
 
 -- \"Increases healing done by up to 24 and damage done by up to 8 for all magical
 -- spells ... in Forest and Grassland areas.\" -> \"+24 HP / +8 SP\"
-function BI.Short(line)
+-- \"Use: Restores 63 Mana every 1 sec for 10 sec. This effect is doubled in
+-- Mountainous areas.\" -> \"63 Mana/1s, 10s (x2)\"
+-- prev: the line before (a biome sentence of its own refers to it)
+-- the line without its biome sentence (\"This effect is doubled in ... areas.\")
+local function StripBiome(t)
+    t = t:gsub("[^%.]*[Dd]oubled in [^%.]*%.?", ""):gsub("[^%.]*[Tt]ripled in [^%.]*%.?", "")
+    return t
+end
+local function Clean(t)
+    t = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    t = t:gsub("^%s*Equip:%s*", ""):gsub("^%s*Use:%s*", ""):gsub("^%s*Set:%s*", ""):gsub("^%s*Chance on hit:%s*", "")
+    t = t:gsub("%s*%(%d+ [%a ]-[Cc]ooldown%)", "")
+    return t
+end
+-- the effect itself, from a sentence without a + stat pattern
+local function Describe(l)
+    local a, b
+    a, b = l:match("restores (%d+) (%a+) every (%d+) sec")
+    if a then
+        local dur = l:match("for (%d+) sec")
+        return ("%s %s/%ss%s"):format(a, b:sub(1, 1):upper() .. b:sub(2), l:match("every (%d+) sec"), dur and (", " .. dur .. "s") or "")
+    end
+    a, b = l:match("restores (%d+) to (%d+) (%a+)")
+    if a then return ("%s-%s %s"):format(a, b, l:match("restores %d+ to %d+ (%a+)")) end
+    a = l:match("restores (%d+) (%a+)")
+    if a then return ("%s %s"):format(a, l:match("restores %d+ (%a+)")) end
+    local when = (l:find("on block", 1, true) and "block") or (l:find("when hit", 1, true) and "hit taken")
+        or (l:find("on hit", 1, true) and "hit") or nil
+    a, b = l:match("heal[%a ]- for (%d+) to (%d+)")
+    if a then return ("Heal %s-%s%s"):format(a, b, when and (" on " .. when) or "") end
+    a = l:match("heal[%a ]- for (%d+)")
+    if a then return ("Heal %s%s"):format(a, when and (" on " .. when) or "") end
+    local x, y, kind = l:match("(%d+) to (%d+) (%a+) damage")
+    if x then return ("%s-%s %s dmg%s"):format(x, y, kind, when and (" on " .. when) or "") end
+    return nil
+end
+
+function BI.Short(line, prev)
     local l = line:lower()
+    local mult = (l:find("tripled", 1, true) and "x3") or (l:find("doubled", 1, true) and "x2") or nil
+    -- the effect: the line without its biome sentence ("This effect is doubled in ...")
+    local effect = l
+    if mult then
+        effect = StripBiome(l)
+        if not effect:find("%d") and prev then effect = prev:lower() end
+    end
+    effect = Clean(effect)
     local parts = {}
     local function Add(s) for _, p in ipairs(parts) do if p == s then return end end parts[#parts + 1] = s end
-    local heal = l:match("healing[%a ]-by up to (%d+)") or l:match("healing[%a ]-by (%d+)")
+    local heal = effect:match("healing[%a ]-by up to (%d+)") or effect:match("healing[%a ]-by (%d+)")
     if heal then Add("+" .. heal .. " HP") end
-    local dmg = l:match("damage done[%a ]-by up to (%d+)") or l:match("damage[%a ]-by up to (%d+)")
-    if dmg and (l:find("spell", 1, true) or l:find("magic", 1, true)) then Add("+" .. dmg .. " SP")
+    local dmg = effect:match("damage done[%a ]-by up to (%d+)") or effect:match("damage[%a ]-by up to (%d+)")
+    if dmg and (effect:find("spell", 1, true) or effect:find("magic", 1, true)) then Add("+" .. dmg .. " SP")
     elseif dmg then Add("+" .. dmg .. " Dmg") end
-    local mp5 = l:match("(%d+) mana per 5") or l:match("(%d+) mana every 5")
+    local mp5 = effect:match("(%d+) mana per 5") or effect:match("(%d+) mana every 5")
     if mp5 then Add("+" .. mp5 .. " MP5") end
-    local hp5 = l:match("(%d+) health per 5") or l:match("(%d+) health every 5")
+    local hp5 = effect:match("(%d+) health per 5") or effect:match("(%d+) health every 5")
     if hp5 then Add("+" .. hp5 .. " HP5") end
-    local ap = l:match("(%d+) attack power") or l:match("attack power by (%d+)")
+    local ap = effect:match("(%d+) attack power") or effect:match("attack power by (%d+)")
     if ap then Add("+" .. ap .. " AP") end
-    for n, words in l:gmatch("%+(%d+)%%? ([%a ]-) in ") do
+    for n, words in effect:gmatch("%+(%d+)%%? ([%a ]-) in ") do
         local a = Abbr(words)
         if a then Add("+" .. n .. " " .. a) end
     end
-    for n, words in l:gmatch("%+(%d+) ([%a]+)") do
+    for n, words in effect:gmatch("%+(%d+) ([%a]+)") do
         local a = Abbr(words)
         if a and #parts == 0 then Add("+" .. n .. " " .. a) end
     end
-    for words, n in l:gmatch("([%a ]-) by (%d+)%%") do
+    for words, n in effect:gmatch("([%a ]-) by (%d+)%%") do
         local a = Abbr(words)
         if a then Add("+" .. n .. "% " .. a) end
     end
-    if l:find("tripled", 1, true) then Add("x3") elseif l:find("doubled", 1, true) then Add("x2") end
     if #parts == 0 then
-        local s = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        s = s:gsub("^Equip: ", ""):gsub("^Use: ", "")
-        if #s > 28 then s = s:sub(1, 26) .. "..." end
-        return s
+        local d = Describe(effect)
+        if d then Add(d) end
     end
-    return table.concat(parts, " / ")
+    if #parts == 0 then
+        -- the first sentence, shortened (the original capitals)
+        local src = line
+        if mult then
+            src = StripBiome(line)
+            if not src:find("%d") and prev then src = prev end
+            if not src:find("%a") then
+                -- the biome clause is inside the only sentence: cut just that clause
+                src = line:gsub("[,;]?%s*[%a ]-[Dd]oubled in.*$", ""):gsub("[,;]?%s*[%a ]-[Tt]ripled in.*$", "")
+            end
+        end
+        local s = Clean(src):gsub("^%s+", "")
+        s = s:match("^[^%.]*") or s
+        if #s > 30 then s = s:sub(1, 28) .. "..." end
+        Add(s ~= "" and s or "effect")
+    end
+    local out = table.concat(parts, " / ")
+    if mult then out = out .. " (" .. mult .. ")" end
+    return out
 end
 
 -- the biome ids a tooltip line names (\"... in Forest and Grassland areas\")
@@ -197,7 +257,9 @@ function BI.ScanGear()
                     if types then
                         entry = entry or { slot = slot, link = link, types = {}, effects = {} }
                         for k in pairs(types) do entry.types[k] = true end
-                        entry.effects[#entry.effects + 1] = BI.Short(t)
+                        local prev = lines[i - 1] and lines[i - 1].leftText
+                        if not (Plain(prev) and type(prev) == "string") then prev = nil end
+                        entry.effects[#entry.effects + 1] = BI.Short(t, prev)
                     end
                 end
             end
