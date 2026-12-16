@@ -741,6 +741,17 @@ local function GroupPreview()
         f:EnableMouse(false)
         box.members[i] = f
     end
+    -- two members with a pet (attached group pets)
+    box.pets = {}
+    for _, i in ipairs({ 3, 5 }) do
+        local p = CreateFrame("Frame", nil, box)
+        Frame.Build(p, "partypet", false)
+        p.fake = FAKE.pet()
+        if i == 5 then p.fake.first, p.fake.powerToken = "Imp", "ENERGY" end
+        p:EnableMouse(false)
+        p.owner = box.members[i]
+        box.pets[#box.pets + 1] = p
+    end
     -- size: the box's size spread over the members (each member's width / height)
     local function Shape()
         local o = ns.db.units.party.group
@@ -812,6 +823,31 @@ function LayoutGroup()
             if i == 1 then Frame.FakeCast(f, 135907, "Flash Heal")
             elseif i == 4 then Frame.FakeCast(f, 135913, "Greater Heal") end
             f:Show()
+        end
+    end
+    -- the example pets, placed like G.LayoutPet does it
+    local ps = s.pets
+    for _, p in ipairs(box.pets) do
+        local owner = p.owner
+        if ps and ps.enabled and not ps.detached and owner:IsShown() then
+            local sc = ps.scale or 1
+            p.s = ns.UnitSettings("partypet")
+            p:SetScale(sc)
+            p:SetSize(ps.width or s.width, ps.height or s.height)
+            local pos = ps.pos or "AUTO"
+            if pos == "AUTO" then pos = vertical and "RIGHT" or "BELOW" end
+            local gap = (ps.padding or 2) / sc
+            local ox, oy = (ps.x or 0) / sc, (ps.y or 0) / sc
+            p:ClearAllPoints()
+            if pos == "LEFT" then p:SetPoint("RIGHT", owner, "LEFT", -gap + ox, oy)
+            elseif pos == "ABOVE" then p:SetPoint("BOTTOM", owner, "TOP", ox, gap + oy)
+            elseif pos == "BELOW" then p:SetPoint("TOP", owner, "BOTTOM", ox, -gap + oy)
+            else p:SetPoint("LEFT", owner, "RIGHT", gap + ox, oy) end
+            Frame.LayoutInner(p)
+            Frame.Update(p)
+            p:Show()
+        else
+            p:Hide()
         end
     end
     box:SetShown(ns.unlocked and s.enabled)
@@ -1233,6 +1269,7 @@ function ns.UpdatePreviews()
     end
     if group and group:IsShown() then
         for _, f in ipairs(group.members) do if f:IsShown() then Frame.Update(f) end end
+        for _, f in ipairs(group.pets or {}) do if f:IsShown() then Frame.Update(f) end end
     end
 end
 
