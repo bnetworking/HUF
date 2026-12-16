@@ -607,12 +607,11 @@ local function Item(i)
                 link = l
             end
             if type(link) ~= "string" or ns.IsSecret(link) then return end
-            -- shift while typing in chat: the link into the chat line; shift
-            -- otherwise and ctrl (the game's dress-up key): the Dressing Room
-            local typing = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-            if IsShiftKeyDown() and typing then
+            -- shift (the game's chat-link key): the link into the chat line;
+            -- ctrl (its dress-up key): the Dressing Room
+            if IsModifiedClick and IsModifiedClick("CHATLINK") then
                 ChatEdit_InsertLink(link)
-            elseif IsShiftKeyDown() or IsControlKeyDown() or (IsModifiedClick and IsModifiedClick("DRESSUP")) then
+            elseif IsControlKeyDown() or (IsModifiedClick and IsModifiedClick("DRESSUP")) then
                 if DressUpItemLink then pcall(DressUpItemLink, link)
                 elseif HandleModifiedItemClick then pcall(HandleModifiedItemClick, link) end
             end
