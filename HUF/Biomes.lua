@@ -11,6 +11,7 @@ local _, ns = ...
 local UI = ns.UI
 
 local BI = {}
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 ns.Biomes = BI
 
 -- id -> names, colour, the tooltip wording that names it (lower case, longest first)

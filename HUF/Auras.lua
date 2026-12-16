@@ -958,16 +958,46 @@ end
 
 -- the same buff from several casters as one icon with their count (HoTs stack
 -- on Forever: two druids' Rejuvenation = one icon "2", no sweep from 2 up)
+-- auras hidden from addons right now (in combat in instances): reading them
+-- then is refused and the game blames HUF, so don't try
+local function AurasSecret()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, r = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and ns.Bool(r) then return true end
+    end
+    return false
+end
+
+-- while the auras are hidden: the game's own display (copies apart); back to
+-- the merged icons after the fight
+function Row:PauseScan(why)
+    if not self.scanPaused then ns.Log("auras", "%s: %s, the game's display until the fight ends", self.label or "row", why) end
+    self.scanPaused = true
+    if self.parkedC and not self.c then self.c, self.parkedC = self.parkedC, nil end
+    self.noEngine = false
+    self:Configure(self.cfg)
+end
+function Row:ResumeScan()
+    if not self.scanPaused then return end
+    self.scanPaused = false
+    if self.c then
+        pcall(self.c.Hide, self.c)
+        pcall(self.c.SetUnit, self.c, nil)
+        self.bound = nil
+        self.parkedC, self.c = self.c, nil
+    end
+    self:Configure(self.cfg)
+end
+
 function Row:ScanStacked()
     local cfg, unit = self.cfg, self.unit
     local max = cfg.perRow * cfg.rows
     local order, byKey = {}, {}
+    if AurasSecret() then self:PauseScan("auras hidden") return nil end
     for i = 1, 40 do
         local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
         if not ok then
-            self:Fail("reading " .. unit .. " (back to the game's display)", a)
-            self.scanBlocked, self.noEngine = true, false
-            self:Configure(cfg)
+            self:PauseScan("reading " .. tostring(unit) .. " refused")
             return nil
         end
         if type(a) ~= "table" then break end
@@ -1094,7 +1124,7 @@ function Row:Configure(cfg)
     -- rows that merge the same buff from several casters read the auras
     -- themselves (the game's containers show every copy); if reading is
     -- refused, the container after all (copies apart)
-    if cfg.stackSame and not self.scanBlocked then self.noEngine = true end
+    if cfg.stackSame and not self.scanPaused then self.noEngine = true end
     if not self.c and not self.noEngine and Engine() then
         local ok, err = pcall(self.BuildEngine, self)
         if not ok then
@@ -1332,3 +1362,15 @@ function A.Report()
     end
     return lines
 end
+
+-- the fight is over: the paused rows read the auras again
+local resumeFrame = CreateFrame("Frame")
+resumeFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+resumeFrame:SetScript("OnEvent", function()
+    C_Timer.After(1, function()
+        if InCombatLockdown() or AurasSecret() then return end
+        for _, r in ipairs(rows) do
+            if r.scanPaused then pcall(r.ResumeScan, r) end
+        end
+    end)
+end)

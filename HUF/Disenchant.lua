@@ -12,6 +12,7 @@
 local _, ns = ...
 
 local DE = {}
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 ns.Disenchant = DE
 
 -- item ids + English names (used until the game has the item cached)
