@@ -197,6 +197,7 @@ function G.Apply()
         ns.Try("update group", Frame.Update, b)
         if b.hufPet then G.LayoutPet(b.hufPet) end
     end
+    G.LayoutDetached()
 end
 
 -- red edge while an enemy attacks the member (units.party.group.threatBorder),
@@ -292,7 +293,7 @@ function G.LayoutPet(p)
         elseif pos == "ABOVE" then p:SetPoint("BOTTOM", owner, "TOP", ox, gap + oy)
         elseif pos == "BELOW" then p:SetPoint("TOP", owner, "BOTTOM", ox, -gap + oy)
         else p:SetPoint("LEFT", owner, "RIGHT", gap + ox, oy) end
-        if ps.enabled and s.enabled then
+        if ps.enabled and s.enabled and not ps.detached then
             if not p.hufWatched then RegisterUnitWatch(p) p.hufWatched = true end
         else
             if p.hufWatched then UnregisterUnitWatch(p) p.hufWatched = nil end
@@ -304,6 +305,115 @@ function G.LayoutPet(p)
     ns.Try("layout group pet", Frame.LayoutInner, p)
     ns.Try("update group pet", Frame.Update, p)
 end
+
+---------------------------------------------------------------------------
+-- Detached pets (units.party.pets.detached): their own block, moved in unlock
+-- mode. Five buttons with fixed units (pet, partypet1-4: the tokens never change,
+-- so nothing needs setting in combat); out of combat the existing pets are laid
+-- out first, in the group's direction, the others after them (a pet called in
+-- combat appears at the end, never on top of another).
+---------------------------------------------------------------------------
+local DUNITS = { "pet", "partypet1", "partypet2", "partypet3", "partypet4" }
+G.dpets = {}
+local holder
+function G.DetachedFrame() return holder end
+
+local function MakeDetached()
+    if holder or InCombatLockdown() then return holder end
+    holder = CreateFrame("Frame", "HUF_PartyPets", UIParent)
+    holder:SetSize(10, 10)
+    for i, unit in ipairs(DUNITS) do
+        local p = CreateFrame("Button", "HUF_PartyPetD" .. i, holder, "SecureUnitButtonTemplate")
+        p:SetAttribute("unit", unit)
+        p:SetAttribute("*type1", "target")
+        p:SetAttribute("useOnKeyDown", false)
+        p:RegisterForClicks("AnyUp")
+        p.hufLabel = "partypetd" .. i
+        p.previewTitle = "Group pet"
+        local ok, err = pcall(Frame.Build, p, "partypet", true)
+        if not ok then ns.LogError("detached group pet " .. i, err) end
+        p:HookScript("OnShow", function(self) Frame.Update(self) end)
+        Frame.SetUnit(p, unit)
+        if ns.ClickCast then ns.ClickCast.Register(p) end
+        G.dpets[i] = p
+    end
+    return holder
+end
+
+local function Exists(u)
+    local ok, v = pcall(UnitExists, u)
+    return ok and ns.Bool(v)
+end
+
+function G.LayoutDetached()
+    local s = S()
+    local ps = s.pets
+    if not ps then return end
+    local on = ps.enabled and s.enabled and ps.detached
+    if not on and not holder then return end
+    ns.RunOOC("group:pets:detached", function()
+        if not MakeDetached() then return end
+        local p0 = ps.point or { "CENTER", "CENTER", 0, -200 }
+        holder:ClearAllPoints()
+        holder:SetPoint(p0[1], UIParent, p0[2], p0[3] or 0, p0[4] or 0)
+        local sc = ps.scale or 1               -- on the buttons: the holder stays at scale 1 (its place is screen units)
+        local want = on and "[group:raid] hide; [group] show; hide" or "hide"
+        if holder.hufWatch ~= want then
+            RegisterStateDriver(holder, "visibility", want)
+            holder.hufWatch = want
+        end
+        local w, h = ps.width or s.width, ps.height or s.height
+        local sw, sh = w * sc, h * sc            -- their size on the screen
+        local g = G.Growth(s.group)
+        local across = g.dx ~= 0               -- the group runs in a row: so do the pets
+        local gap = ps.padding or 2
+        -- existing pets first (yours first while you are shown in the group)
+        local order = {}
+        for i, u in ipairs(DUNITS) do
+            if Exists(u) and (i > 1 or s.group.showPlayer) then order[#order + 1] = i end
+        end
+        for i, u in ipairs(DUNITS) do
+            if not (Exists(u) and (i > 1 or s.group.showPlayer)) then order[#order + 1] = i end
+        end
+        for n, i in ipairs(order) do
+            local p = G.dpets[i]
+            p:SetSize(w, h)
+            p:SetScale(sc)
+            p:ClearAllPoints()
+            if across then p:SetPoint("TOPLEFT", holder, "TOPLEFT", (n - 1) * (sw + gap) / sc, 0)
+            else p:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(n - 1) * (sh + gap) / sc) end
+            local show = on and (i > 1 or s.group.showPlayer)
+            if show then
+                if not p.hufWatched then RegisterUnitWatch(p) p.hufWatched = true end
+            else
+                if p.hufWatched then UnregisterUnitWatch(p) p.hufWatched = nil end
+                p:Hide()
+            end
+            Frame.LayoutSecure(p)
+        end
+        local count = 0
+        for i, u in ipairs(DUNITS) do if Exists(u) and (i > 1 or s.group.showPlayer) then count = count + 1 end end
+        count = math.max(1, count)
+        if across then holder:SetSize(count * sw + (count - 1) * gap, sh)
+        else holder:SetSize(sw, count * sh + (count - 1) * gap) end
+    end)
+    for _, p in ipairs(G.dpets) do
+        p.s = ns.UnitSettings("partypet")
+        ns.Try("layout group pet", Frame.LayoutInner, p)
+        ns.Try("update group pet", Frame.Update, p)
+    end
+end
+
+-- a pet called or dismissed, the group changed: the block again (out of combat)
+local relayout
+local function DetachedSoon()
+    local ps = ns.db and S().pets
+    if not (ps and ps.detached) or relayout then return end
+    relayout = true
+    C_Timer.After(0.2, function() relayout = nil G.LayoutDetached() end)
+end
+ns.On("UNIT_PET", DetachedSoon)
+ns.On("GROUP_ROSTER_UPDATE", DetachedSoon)
 
 function G.PetUnits()
     for _, b in ipairs(G.buttons) do

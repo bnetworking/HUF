@@ -1054,6 +1054,20 @@ local function BoxSpecs()
             size = function() return 220, 90 end,
             apply = function() ns.Tooltips.Apply() end }
     end
+    local G = ns.Group
+    if G and ns.db.units.party.pets then
+        local c = function() return ns.db.units.party.pets end
+        list.grouppets = { label = "Group pets", page = "party",
+            on = function() return c().enabled and c().detached and ns.db.units.party.enabled end,
+            frame = G.DetachedFrame,
+            point = function() return c().point end,
+            size = function()
+                local f = G.DetachedFrame()
+                if f and f:GetWidth() > 1 then return f:GetWidth(), f:GetHeight() end
+                return 120, 30
+            end,
+            apply = G.LayoutDetached }
+    end
     local BI = ns.Biomes
     if BI and ns.db.biomes then
         local c = function() return ns.db.biomes end

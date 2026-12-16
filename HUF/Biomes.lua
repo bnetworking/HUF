@@ -282,9 +282,11 @@ function BI.Place()
     if not win then return end
     local c = C()
     local p = c.point
-    win:SetScale(c.scale or 1)
+    local sc = c.scale or 1
+    win:SetScale(sc)
     win:ClearAllPoints()
-    win:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
+    -- the saved place is in screen units: offsets of a scaled frame count in its own
+    win:SetPoint(p[1], UIParent, p[2], (p[3] or 0) / sc, (p[4] or 0) / sc)
 end
 
 function BI.Refresh()

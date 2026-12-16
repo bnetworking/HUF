@@ -895,6 +895,8 @@ local function PetsPage(f)
         { value = "BELOW", text = "Below the member" },
     }, function() return P().pos end, function(v) P().pos = v end,
         "Like the group's orientation: beside the member when the group runs top to bottom, under it when the group runs in a row. Above / below in a vertical group (or left / right in a row) needs more padding between the members.")
+    L:Check("Detach from the group frames", function() return P().detached end, function(v) P().detached = v end,
+        "The pets in a block of their own that you move in unlock mode (box \"Group pets\"), in the group's direction: yours first, then the others. Position and offsets below are for attached pets; Padding is the gap between them.")
     L:Slider("Padding to the member", 0, 40, 1, function() return P().padding end, function(v) P().padding = v end)
     L:Slider("Horizontal offset (X)", -100, 100, 1, function() return P().x end, function(v) P().x = v end).EnableInput()
     L:Slider("Vertical offset (Y)", -100, 100, 1, function() return P().y end, function(v) P().y = v end).EnableInput()
