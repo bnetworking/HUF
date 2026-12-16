@@ -700,7 +700,7 @@ local function BuildDefaults()
         -- the game's tooltips (Utility Frames > Tooltips)
         -- WoW: Forever biomes (Utility Frames > Biomes): the window with this place's
         -- biomes and the equipped biome gear
-        biomes = { enabled = false, point = { "TOPRIGHT", "TOPRIGHT", -250, -240 }, scale = 1,
+        biomes = { enabled = false, point = { "LEFT", "LEFT", 20, 0 }, scale = 1,
                    font = "GLOBAL", fontSize = 12, outline = "GLOBAL", bgAlpha = 0.75, showInactive = true },
         tooltip = {
             enabled = true,
@@ -1649,6 +1649,18 @@ ns.On("ADDON_LOADED", function(name)
             if type(r) == "table" and (r.pos == nil or r.pos == "TOP") then r.pos = "HEALTHLEFT" end
         end
         HUFDB.dataVersion = 29
+    end
+    -- 30: the biomes window's default place moved to the left edge, mid height
+    -- (a window still at the old default moves along)
+    if HUFDB.dataVersion < 30 then
+        for _, p in pairs(HUFDB.profiles or {}) do
+            local b = type(p) == "table" and type(p.biomes) == "table" and p.biomes
+            local pt = b and b.point
+            if type(pt) == "table" and pt[1] == "TOPRIGHT" and pt[2] == "TOPRIGHT" and pt[3] == -250 and pt[4] == -240 then
+                b.point = { "LEFT", "LEFT", 20, 0 }
+            end
+        end
+        HUFDB.dataVersion = 30
     end
     HUFDB.profiles = HUFDB.profiles or {}
     HUFDB.chars = HUFDB.chars or {}
