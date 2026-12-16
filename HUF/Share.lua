@@ -243,6 +243,7 @@ function ns.ExportProfile()
     local changed = Diff(ns.db, ns.DEFAULTS) or {}
     changed.units = changed.units or {}       -- marks it as HUF settings
     changed._extra = Extra()
+    changed._extra.profile = ns.CurrentProfileName()     -- the exporter's profile name (offered on import)
     Ser(changed, out, 0)
     return PREFIX .. Encode(table.concat(out))
 end
@@ -358,9 +359,11 @@ end
 
 -- an import into a new profile (the active one is left as it is): a free
 -- name from base ("EllesmereUI", "EllesmereUI 2", ...), switched to
-function ns.ImportProfileAsNew(base, t)
+-- exact: the given name as it is (the exporter's), an existing profile of that
+-- name is replaced; else base, base 2, base 3 ... (a new profile)
+function ns.ImportProfileAsNew(base, t, exact)
     local name, n = base, 1
-    while HUFDB.profiles[name] do
+    while not exact and HUFDB.profiles[name] do
         n = n + 1
         name = ("%s %d"):format(base, n)
     end

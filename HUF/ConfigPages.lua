@@ -572,7 +572,9 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
             f.extras[i].check:Hide()
         end
         f:SetHeight(-y + 64)
-        f.onAccept = function()
+        f.askedName, f.useName = nil, nil
+        local DoAccept
+        DoAccept = function()
             -- the parts to import (a module is turned off only for those)
             local chosen, names, taken = {}, {}, {}
             for i, row in ipairs(f.rows) do
@@ -595,13 +597,30 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
                 if row.part and taken[row.part] and row.check:IsShown() and row.on then reload = true end
             end
             local fight = InCombatLockdown()
+            -- a HUF text carries the exporter's profile name: offer it (an existing
+            -- profile of that name is replaced); "No" = a new profile as before
+            local exporterName = not reload and src.merge == ns.MergeParts and type(t._extra) == "table"
+                and type(t._extra.profile) == "string" and t._extra.profile ~= "" and t._extra.profile or nil
+            if exporterName and not f.askedName then
+                f.askedName = true
+                local exists = HUFDB.profiles[exporterName] ~= nil
+                UI.Confirm(("Use the exporter's profile name \"%s\"?%s"):format(exporterName,
+                    exists and ("\n|cffff8040You have a profile \"%s\": it will be overwritten.|r"):format(exporterName) or ""),
+                    exists and "Overwrite" or "Use the name",
+                    function() f.useName = exporterName DoAccept() end,
+                    "New profile", function() f.useName = nil DoAccept() end)
+                return
+            end
+            f.askedName = nil
+            local useName = f.useName
+            f.useName = nil
             if reload and not fight then ReloadUI() end
             list = table.concat(names, ", "):gsub(", ([^,]*)$", " and %1")
-            local newName = ns.ImportProfileAsNew(src.base, src.merge(t, parts, chosen))
+            local newName = ns.ImportProfileAsNew(useName or src.base, src.merge(t, parts, chosen), useName ~= nil)
             area.edit:SetText("")
-            msg:SetText(("%s: %s imported into the new profile \"%s\"%s"):format(src.name, list, newName,
+            msg:SetText(("%s: %s imported into the %sprofile \"%s\"%s"):format(src.name, list, useName and "" or "new ", newName,
                 #notes > 0 and " (details in chat)." or "."))
-            ns.Print("Import: a new profile \"%s\" (your old one is still there: Profiles > Active profile).", newName)
+            ns.Print("Import: profile \"%s\" (your old one is still there: Profiles > Active profile).", newName)
             for _, line in ipairs(notes) do ns.Print("Ellesmere import: %s", line) end
             for _, row in ipairs(f.extras) do
                 local part = row.part
@@ -620,9 +639,10 @@ ns.RegisterPage("profiles", "Profiles", "general", function(page)
                 end)
             elseif not reload then
                 -- everything drawn and switched on as imported (the quest log, the bag window, ...)
-                ns.AskReload(("Imported into the new profile \"%s\". Everything is fully in place after a reload."):format(newName))
+                ns.AskReload(("Imported into the profile \"%s\". Everything is fully in place after a reload."):format(newName))
             end
         end
+        f.onAccept = DoAccept
         f:Show()
     end
     local imp = UI.Button(page, (COL_W - 6) / 2, "Import", function()
