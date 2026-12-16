@@ -884,7 +884,7 @@ local function PetsPage(f)
                function(v) P()[k] = v end
     end
     local L = UI.Column(f, 0, 0, COL_W)
-    L:Header("Pets of the group")
+    L:Header("Group pets")
     L:Check("Show pet frames", function() return P().enabled end, function(v) P().enabled = v end,
         "A small frame for each member's pet (hunter, warlock ...), at that member's frame. Click: target the pet.")
     L:Cycle("Position", {
@@ -1261,7 +1261,7 @@ local function UnitPage(key)
         if not info.polled then tabs[#tabs + 1] = { "cast", "Cast bar" } end
         if key == "target" then tabs[#tabs + 1] = { "combo", "Combo points" } end
         if key == "pet" then tabs[#tabs + 1] = { "happy", "Happiness" } end
-        if key == "party" then tabs[#tabs + 1] = { "pets", "Pets" } end
+        if key == "party" then tabs[#tabs + 1] = { "pets", "Group Pets" } end
         local subs = {}
         local strip
         local function Show(k)

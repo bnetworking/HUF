@@ -222,7 +222,7 @@ end
 ---------------------------------------------------------------------------
 -- Texts tab: the unit frames' text editor, for Groups / Main Tanks / Pets
 ---------------------------------------------------------------------------
-local TEXT_SETS = { { value = "texts", text = "Groups" }, { value = "textsMT", text = "Main Tanks" }, { value = "textsPet", text = "Pets" } }
+local TEXT_SETS = { { value = "texts", text = "Groups" }, { value = "textsMT", text = "Main Tanks" }, { value = "textsPet", text = "Raid Pets" } }
 TextsTab = function(f, page)
     local which = "texts"
     local sel = UI.Dropdown(f, 330, "Texts of", TEXT_SETS, function() return which end, function(v)
@@ -281,7 +281,7 @@ ns.RegisterPage("raid", "Raid", "frames", function(page)
     reset:SetPoint("RIGHT", prof, "LEFT", -8, 0)
     UI.Tooltip(reset, "Reset profile", "Puts the selected raid profile (size, layout, look, anchors) back to its default settings. The other profiles stay as they are.")
 
-    local subs, order = {}, { { "main", "Main Frames" }, { "texts", "Texts" }, { "auras", "Buffs/Debuffs" }, { "mt", "Maintank" }, { "pets", "Pets" } }
+    local subs, order = {}, { { "main", "Main Frames" }, { "texts", "Texts" }, { "auras", "Buffs/Debuffs" }, { "mt", "Maintank" }, { "pets", "Raid Pets" } }
     local function Show(key)
         for k, f in pairs(subs) do f:SetShown(k == key) end
     end

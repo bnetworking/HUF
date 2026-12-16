@@ -1028,7 +1028,7 @@ local function BoxSpecs()
     if RD and ns.db.raid then
         local drag = {}
         for _, key in ipairs(RD.KEYS) do
-            list["raid" .. key] = { label = "Raid: " .. RD.TITLES[key], page = "raid",
+            list["raid" .. key] = { label = key == "PET" and RD.TITLES[key] or ("Raid: " .. RD.TITLES[key]), page = "raid",
                 on = function() return ns.db.raid.enabled end,
                 frame = function() return RD.PreviewFrame(key) end,
                 point = function()
@@ -1059,14 +1059,11 @@ local function BoxSpecs()
         local c = function() return ns.db.units.party.pets end
         list.grouppets = { label = "Group pets", page = "party",
             on = function() return c().enabled and c().detached and ns.db.units.party.enabled end,
-            frame = G.DetachedFrame,
+            -- the example pets (the real block is hidden while you are alone)
+            frame = function() return Movers.PetsPreview() end,
             point = function() return c().point end,
-            size = function()
-                local f = G.DetachedFrame()
-                if f and f:GetWidth() > 1 then return f:GetWidth(), f:GetHeight() end
-                return 120, 30
-            end,
-            apply = G.LayoutDetached }
+            size = function() return Movers.PetsPreviewSize() end,
+            apply = function() G.LayoutDetached() Movers.LayoutPetsPreview() end }
     end
     local BI = ns.Biomes
     if BI and ns.db.biomes then
@@ -1160,7 +1157,59 @@ local function BoxSpecs()
     for id, sp in pairs(Movers.external) do list[id] = sp end
     return list
 end
+-- detached group pets: two made-up pets where the block goes (unlock mode)
+local petsPreview
+function Movers.PetsPreview() return petsPreview end
+function Movers.PetsPreviewSize()
+    local s = ns.db.units.party
+    local ps = s.pets
+    local sc = ps.scale or 1
+    local w, h = (ps.width or s.width) * sc, (ps.height or s.height) * sc
+    local gap = ps.padding or 2
+    if ns.Group.Growth(s.group).dx ~= 0 then return 2 * w + gap, h end
+    return w, 2 * h + gap
+end
+function Movers.LayoutPetsPreview()
+    local s = ns.db.units.party
+    local ps = s.pets
+    local on = ns.unlocked and s.enabled and ps.enabled and ps.detached
+    if not on then if petsPreview then petsPreview:Hide() end return end
+    if not petsPreview then
+        petsPreview = CreateFrame("Frame", nil, UIParent)
+        petsPreview:SetFrameStrata("MEDIUM")
+        petsPreview.pets = {}
+        for i = 1, 2 do
+            local f = CreateFrame("Frame", nil, petsPreview)
+            Frame.Build(f, "partypet", false)
+            f.fake = FAKE.pet()
+            f:EnableMouse(false)
+            petsPreview.pets[i] = f
+        end
+    end
+    local p = ps.point
+    local sc = ps.scale or 1
+    local w, h = ps.width or s.width, ps.height or s.height
+    local gap = ps.padding or 2
+    local across = ns.Group.Growth(s.group).dx ~= 0
+    petsPreview:ClearAllPoints()
+    petsPreview:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
+    petsPreview:SetSize(Movers.PetsPreviewSize())
+    for i, f in ipairs(petsPreview.pets) do
+        f.s = ns.UnitSettings("partypet")
+        f:SetScale(sc)
+        f:SetSize(w, h)
+        f:ClearAllPoints()
+        if across then f:SetPoint("TOPLEFT", petsPreview, "TOPLEFT", (i - 1) * (w * sc + gap) / sc, 0)
+        else f:SetPoint("TOPLEFT", petsPreview, "TOPLEFT", 0, -(i - 1) * (h * sc + gap) / sc) end
+        Frame.LayoutInner(f)
+        Frame.Update(f)
+        f:Show()
+    end
+    petsPreview:Show()
+end
+
 local function LayoutBoxes()
+    pcall(Movers.LayoutPetsPreview)
     if ns.unlocked then
         for id, spec in pairs(BoxSpecs()) do
             Box(id, spec)

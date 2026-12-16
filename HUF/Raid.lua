@@ -27,7 +27,7 @@ local R = {}
 ns.Raid = R
 R.KEYS = { "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "MT", "PET" }
 R.TITLES = { G1 = "Group 1", G2 = "Group 2", G3 = "Group 3", G4 = "Group 4", G5 = "Group 5",
-             G6 = "Group 6", G7 = "Group 7", G8 = "Group 8", MT = "Main Tank", PET = "Pets" }
+             G6 = "Group 6", G7 = "Group 7", G8 = "Group 8", MT = "Main Tank", PET = "Raid Pets" }
 R.PROFILES = { { value = "BASIC", text = "Basic" }, { value = "HEALER", text = "Healer" }, { value = "CUSTOM", text = "Custom" } }
 R.headers, R.labels, R.buttons = {}, {}, {}
 
