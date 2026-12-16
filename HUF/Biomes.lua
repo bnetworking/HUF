@@ -241,8 +241,10 @@ end
 
 local SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
 local gear = {}
+local function Uncolor(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 function BI.ScanGear()
     gear = {}
+    local sets, setOrder = {}, {}     -- set bonuses: once per set (every piece repeats them)
     local api = C_TooltipInfo and C_TooltipInfo.GetInventoryItem
     for _, slot in ipairs(SLOTS) do
         local link = GetInventoryItemLink("player", slot)
@@ -250,27 +252,52 @@ function BI.ScanGear()
             local ok, data = pcall(api, "player", slot)
             local lines = ok and type(data) == "table" and data.lines
             local entry
+            -- the item's set: its "Name (2/5)" line
+            local setName
+            for i = 2, lines and #lines or 0 do
+                local t = lines[i].leftText
+                if Plain(t) and type(t) == "string" then
+                    local n = Uncolor(t):match("^%s*(.-)%s*%(%d+/%d+%)%s*$")
+                    if n and n ~= "" then setName = n break end
+                end
+            end
+            local _, _, q = GetItemInfo(link)
+            local icon = GetInventoryItemTexture("player", slot)
             for i = 2, lines and #lines or 0 do
                 local t = lines[i].leftText
                 if Plain(t) and type(t) == "string" then
                     local types = LineBiomes(t:lower())
                     if types then
-                        entry = entry or { slot = slot, link = link, types = {}, effects = {} }
-                        for k in pairs(types) do entry.types[k] = true end
                         local prev = lines[i - 1] and lines[i - 1].leftText
                         if not (Plain(prev) and type(prev) == "string") then prev = nil end
-                        entry.effects[#entry.effects + 1] = BI.Short(t, prev)
+                        local plain = Uncolor(t)
+                        if plain:match("^%s*%(?%d*%)?%s*Set:") then
+                            -- a set bonus: one row for the set (its name, the first piece's link)
+                            local key = setName or plain
+                            local se = sets[key]
+                            if not se then
+                                se = { slot = slot, link = link, set = setName, types = {}, effects = {}, seen = {},
+                                       quality = q or 1, icon = icon }
+                                sets[key] = se
+                                setOrder[#setOrder + 1] = se
+                            end
+                            if not se.seen[plain] then
+                                se.seen[plain] = true
+                                for k in pairs(types) do se.types[k] = true end
+                                se.effects[#se.effects + 1] = BI.Short(t, prev)
+                            end
+                        else
+                            entry = entry or { slot = slot, link = link, types = {}, effects = {}, quality = q or 1, icon = icon }
+                            for k in pairs(types) do entry.types[k] = true end
+                            entry.effects[#entry.effects + 1] = BI.Short(t, prev)
+                        end
                     end
                 end
             end
-            if entry then
-                local _, _, q = GetItemInfo(link)
-                entry.quality = q or 1
-                entry.icon = GetInventoryItemTexture("player", slot)
-                gear[#gear + 1] = entry
-            end
+            if entry then gear[#gear + 1] = entry end
         end
     end
+    for _, se in ipairs(setOrder) do gear[#gear + 1] = se end
     return gear
 end
 function BI.Gear() return gear end
@@ -379,7 +406,7 @@ function BI.Refresh()
         r.icon:SetTexture(e.icon)
         r.icon:SetDesaturated(not on)
         r.icon:SetAlpha(on and 1 or 0.5)
-        local name = e.link:match("%[(.-)%]") or e.link
+        local name = e.set or e.link:match("%[(.-)%]") or e.link
         if on then
             local qc = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
             r.name:SetText((qc and qc.hex or "|cffffffff") .. "[" .. name .. "]|r")

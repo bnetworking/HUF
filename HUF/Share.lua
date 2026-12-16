@@ -135,6 +135,18 @@ local function Diff(t, d)
         if t == d then return nil end
         return t
     end
+    -- a list (a place: { point, relative point, x, y }) goes whole when any of it
+    -- differs: a part of it would be completed with the importer's defaults
+    if t[1] ~= nil and d[1] ~= nil then
+        for k, v in pairs(t) do
+            local differs
+            if type(v) == "table" then differs = type(d[k]) ~= "table" or Diff(v, d[k]) ~= nil
+            else differs = v ~= d[k] end
+            if differs then return ns.CopyTable(t) end
+        end
+        for k in pairs(d) do if t[k] == nil then return ns.CopyTable(t) end end
+        return nil
+    end
     local out, any = {}, false
     for k, v in pairs(t) do
         local dv = d[k]
