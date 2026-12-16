@@ -30,6 +30,14 @@ local GROWTH = {
     LEFT  = { point = "RIGHT",  dx = -1, dy = 0,  corner = "TOPRIGHT" },
 }
 G.GROWTH = GROWTH
+
+-- detached group pets: their own growth (AUTO = like the group frames)
+function G.PetGrowth(s)
+    s = s or S()
+    local d = s.pets and s.pets.growth
+    if d and GROWTH[d] then return GROWTH[d] end
+    return G.Growth(s.group)
+end
 function G.Growth(o)
     local key = o.orientation
     if key == "VERTICAL" then key = "DOWN" elseif key == "HORIZONTAL" then key = "RIGHT" end
@@ -364,8 +372,8 @@ function G.LayoutDetached()
         end
         local w, h = ps.width or s.width, ps.height or s.height
         local sw, sh = w * sc, h * sc            -- their size on the screen
-        local g = G.Growth(s.group)
-        local across = g.dx ~= 0               -- the group runs in a row: so do the pets
+        local g = G.PetGrowth(s)
+        local across = g.dx ~= 0
         local gap = ps.padding or 2
         -- existing pets first (yours first while you are shown in the group)
         local order = {}
@@ -380,8 +388,7 @@ function G.LayoutDetached()
             p:SetSize(w, h)
             p:SetScale(sc)
             p:ClearAllPoints()
-            if across then p:SetPoint("TOPLEFT", holder, "TOPLEFT", (n - 1) * (sw + gap) / sc, 0)
-            else p:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(n - 1) * (sh + gap) / sc) end
+            p:SetPoint(g.corner, holder, g.corner, g.dx * (n - 1) * (sw + gap) / sc, g.dy * (n - 1) * (sh + gap) / sc)
             local show = on and (i > 1 or s.group.showPlayer)
             if show then
                 if not p.hufWatched then RegisterUnitWatch(p) p.hufWatched = true end

@@ -551,6 +551,7 @@ local function BuildDefaults()
         padding = 2,                -- gap to the member's frame
         x = 0, y = 0,               -- extra shift (right / up)
         detached = false,           -- their own block, moved in unlock mode (point)
+        growth = "AUTO",            -- detached: AUTO (like the group frames) | RIGHT | LEFT | DOWN | UP
         point = { "CENTER", "CENTER", 0, -200 },
         scale = 1, alpha = 1,       -- on top of the group frame's
         texts = { health = Texts({ CENTER = { "[name]", 11 } }), power = Texts() },

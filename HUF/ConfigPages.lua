@@ -887,7 +887,9 @@ local function PetsPage(f)
     L:Header("Group pets")
     L:Check("Show pet frames", function() return P().enabled end, function(v) P().enabled = v end,
         "A small frame for each member's pet (hunter, warlock ...), at that member's frame. Click: target the pet.")
-    L:Cycle("Position", {
+    L:Check("Detach from the group frames", function() return P().detached end, function(v) P().detached = v end,
+        "The pets in a block of their own that you move in unlock mode (box \"Group pets\"): yours first, then the others. Position and offsets are for attached pets, Growth direction for detached ones; Padding is the gap between them.")
+    local posW = L:Cycle("Position", {
         { value = "AUTO", text = "Like the group's orientation" },
         { value = "LEFT", text = "Left of the member" },
         { value = "RIGHT", text = "Right of the member" },
@@ -895,11 +897,29 @@ local function PetsPage(f)
         { value = "BELOW", text = "Below the member" },
     }, function() return P().pos end, function(v) P().pos = v end,
         "Like the group's orientation: beside the member when the group runs top to bottom, under it when the group runs in a row. Above / below in a vertical group (or left / right in a row) needs more padding between the members.")
-    L:Check("Detach from the group frames", function() return P().detached end, function(v) P().detached = v end,
-        "The pets in a block of their own that you move in unlock mode (box \"Group pets\"), in the group's direction: yours first, then the others. Position and offsets below are for attached pets; Padding is the gap between them.")
-    L:Slider("Padding to the member", 0, 40, 1, function() return P().padding end, function(v) P().padding = v end)
-    L:Slider("Horizontal offset (X)", -100, 100, 1, function() return P().x end, function(v) P().x = v end).EnableInput()
-    L:Slider("Vertical offset (Y)", -100, 100, 1, function() return P().y end, function(v) P().y = v end).EnableInput()
+    local growW = L:Cycle("Growth direction", {
+        { value = "AUTO", text = "Like the group frames" },
+        { value = "RIGHT", text = "Left > right" },
+        { value = "LEFT", text = "Right > left" },
+        { value = "DOWN", text = "Top > bottom" },
+        { value = "UP", text = "Bottom > top" },
+    }, function() return P().growth or "AUTO" end, function(v) P().growth = v end,
+        "Detached pets only: the direction the block grows in, from its corner.")
+    L:Slider("Padding", 0, 40, 1, function() return P().padding end, function(v) P().padding = v end)
+    local xW = L:Slider("Horizontal offset (X)", -100, 100, 1, function() return P().x end, function(v) P().x = v end)
+    xW.EnableInput()
+    local yW = L:Slider("Vertical offset (Y)", -100, 100, 1, function() return P().y end, function(v) P().y = v end)
+    yW.EnableInput()
+    -- attached-only / detached-only options
+    local function Sides()
+        local d = P().detached and true or false
+        UI.SetActive(posW, not d) UI.SetActive(xW, not d) UI.SetActive(yW, not d)
+        UI.SetActive(growW, d)
+    end
+    local host = f
+    while host and not host.widgets do host = host:GetParent() end
+    if host then table.insert(host.widgets, { Refresh = Sides }) end
+    Sides()
     L:Header("Size")
     local gw, sw = Own("width")
     L:Slider("Width", 30, 400, 1, gw, sw).EnableInput()

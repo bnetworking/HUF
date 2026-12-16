@@ -1202,7 +1202,7 @@ function Movers.PetsPreviewSize()
     local sc = ps.scale or 1
     local w, h = (ps.width or s.width) * sc, (ps.height or s.height) * sc
     local gap = ps.padding or 2
-    if ns.Group.Growth(s.group).dx ~= 0 then return 2 * w + gap, h end
+    if ns.Group.PetGrowth(s).dx ~= 0 then return 2 * w + gap, h end
     return w, 2 * h + gap
 end
 function Movers.LayoutPetsPreview()
@@ -1226,7 +1226,7 @@ function Movers.LayoutPetsPreview()
     local sc = ps.scale or 1
     local w, h = ps.width or s.width, ps.height or s.height
     local gap = ps.padding or 2
-    local across = ns.Group.Growth(s.group).dx ~= 0
+    local g = ns.Group.PetGrowth(s)
     petsPreview:ClearAllPoints()
     petsPreview:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
     petsPreview:SetSize(Movers.PetsPreviewSize())
@@ -1235,8 +1235,7 @@ function Movers.LayoutPetsPreview()
         f:SetScale(sc)
         f:SetSize(w, h)
         f:ClearAllPoints()
-        if across then f:SetPoint("TOPLEFT", petsPreview, "TOPLEFT", (i - 1) * (w * sc + gap) / sc, 0)
-        else f:SetPoint("TOPLEFT", petsPreview, "TOPLEFT", 0, -(i - 1) * (h * sc + gap) / sc) end
+        f:SetPoint(g.corner, petsPreview, g.corner, g.dx * (i - 1) * (w * sc + gap) / sc, g.dy * (i - 1) * (h * sc + gap) / sc)
         Frame.LayoutInner(f)
         Frame.Update(f)
         f:Show()
