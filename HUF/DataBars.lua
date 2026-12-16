@@ -795,6 +795,8 @@ for key, def in pairs(BL.TYPES) do
         pcall(ns.On, e, function() C_Timer.After(0.1, function() Tick(key) end) end)   -- an event this client lacks: skipped
     end
 end
+-- one type's blocks again now (e.g. the biome block once the biomes are worked out)
+function DB.UpdateType(key) Tick(key) end
 ns.On("PLAYER_REGEN_DISABLED", function() DB.UpdateVisibility() end)
 ns.On("PLAYER_REGEN_ENABLED", function() DB.UpdateVisibility() end)
 

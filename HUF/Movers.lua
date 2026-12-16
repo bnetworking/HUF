@@ -1054,6 +1054,18 @@ local function BoxSpecs()
             size = function() return 220, 90 end,
             apply = function() ns.Tooltips.Apply() end }
     end
+    local BI = ns.Biomes
+    if BI and ns.db.biomes then
+        local c = function() return ns.db.biomes end
+        list.biomes = { label = "Biomes", page = "biomes", on = function() return c().enabled end, frame = BI.Frame,
+            point = function() return c().point end,
+            size = function()
+                local f = BI.Frame()
+                if f and f:GetWidth() > 1 then return f:GetWidth() * (c().scale or 1), f:GetHeight() * (c().scale or 1) end
+                return 200, 80
+            end,
+            apply = BI.Place }
+    end
     local LF = ns.LootFeed
     if LF and ns.db.lootFeed then
         local c = function() return ns.db.lootFeed end

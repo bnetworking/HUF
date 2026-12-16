@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: HUF - Hivemind Unitframes
 ## Notes: Dark, minimalist unit frames (player, target, target of target, pet, group, nameplates), damage meter, minimap and click-casting. Works with MMT's privacy settings. Type /huf for settings.
-## Version: 0.6.28
+## Version: 0.6.29
 ## Author: bnetworking
 ## X-License: GPL-3.0
 ## X-Repository: https://github.com/bnetworking/HUF
@@ -41,6 +41,8 @@ QuestLinks.lua
 LootFeed.lua
 Tooltips.lua
 Disenchant.lua
+BiomeData.lua
+Biomes.lua
 Reminders.lua
 Resets.lua
 Specs.lua
@@ -59,6 +61,7 @@ ActionBarsConfig.lua
 QuestLogConfig.lua
 LootFeedConfig.lua
 TooltipsConfig.lua
+BiomesConfig.lua
 RaidConfig.lua
 DataBarBlocks.lua
 DataBarBlocksMore.lua

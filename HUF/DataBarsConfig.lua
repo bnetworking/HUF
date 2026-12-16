@@ -250,6 +250,10 @@ local TYPE_OPTIONS = {
         C:Cycle("Show", { { value = "FREE", text = "Free slots (12)" }, { value = "USED", text = "Used / all (68/80)" },
             { value = "BOTH", text = "Free / all (12 / 80)" } }, SOpt("show"))
     end,
+    biome = function(C)
+        local g, s = SOpt("full")
+        C:Check("Full names", g, s, "\"Forest and Grassland\" instead of \"Forest\".")
+    end,
     location = function(C)
         local g, s = SOpt("subzone")
         C:Check("Subzone", g, s, "The part of the zone you are in (Goldshire) when there is one; off: the zone.")

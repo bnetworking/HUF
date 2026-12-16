@@ -1,0 +1,378 @@
+-- HUF: WoW: Forever's biomes (Utility Frames > Biomes, and a data bar block).
+-- The game has no "which biome am I in" function: every biome is a fixed list of
+-- places (BiomeData.lua). The zone, sub-zone and minimap names are matched against
+-- it in the client's own language (C_Map.GetAreaInfo), the way BiomeBadge does;
+-- a sub-zone also counts as its parent zone.
+-- The gear: equipped items whose tooltip has a line "... in <biome> areas" (read
+-- with C_TooltipInfo, English tooltip wording), with a short form of the effect.
+-- ns.db.biomes = { enabled, point, scale, font, fontSize, outline, bgAlpha, showInactive }
+
+local _, ns = ...
+local UI = ns.UI
+
+local BI = {}
+ns.Biomes = BI
+
+-- id -> names, colour, the tooltip wording that names it (lower case, longest first)
+BI.TYPES = {
+    [1]  = { short = "Forest",    full = "Forest and Grassland",     color = "66cc4d", words = { "forest and grassland", "forest" } },
+    [2]  = { short = "Mountain",  full = "Mountainous",              color = "b39a80", words = { "mountainous" } },
+    [3]  = { short = "Snow",      full = "Snowy",                    color = "cce6ff", words = { "snowy", "snow" } },
+    [4]  = { short = "Desert",    full = "Desert",                   color = "e6c266", words = { "desert" } },
+    [5]  = { short = "Swamp",     full = "Marsh and Swamp",          color = "6b9966", words = { "marsh and swamp", "swamp", "marsh" } },
+    [6]  = { short = "Wasteland", full = "Wasteland",                color = "b38059", words = { "wasteland" } },
+    [7]  = { short = "Haunted",   full = "Haunted",                  color = "a680e6", words = { "haunted" } },
+    [8]  = { short = "Cavern",    full = "Cavernous or Underground", color = "8c8c99", words = { "cavernous or underground", "underground", "cavernous" } },
+    [9]  = { short = "Volcanic",  full = "Volcanic",                 color = "ff6633", words = { "volcanic" } },
+    [10] = { short = "City",      full = "Strongholds and Cities",   color = "e6e6e6", words = { "strongholds and cities", "strongholds", "cities" } },
+}
+
+local function C() return ns.db and ns.db.biomes end
+local function Plain(v) return v ~= nil and not ns.IsSecret(v) end
+local function Text(fn)
+    if type(fn) ~= "function" then return nil end
+    local ok, t = pcall(fn)
+    if ok and Plain(t) and type(t) == "string" and t ~= "" then return t end
+end
+
+---------------------------------------------------------------------------
+-- Where am I: the set of biome ids
+---------------------------------------------------------------------------
+local index
+local function BuildIndex()
+    index = { inst = {}, world = {} }
+    local info = C_Map and C_Map.GetAreaInfo
+    for id, row in pairs(ns.BIOME_AREAS or {}) do
+        local bucket = row[3] and index.inst or index.world
+        local names = { row[4] }
+        if info then
+            local ok, n = pcall(info, id)
+            if ok and Plain(n) and type(n) == "string" and n ~= "" and n ~= row[4] then names[#names + 1] = n end
+        end
+        for _, name in ipairs(names) do
+            bucket[name] = bucket[name] or {}
+            table.insert(bucket[name], id)
+        end
+    end
+end
+
+local function AddTypes(id, set, depth)
+    local row = ns.BIOME_AREAS[id]
+    if not row or depth > 6 then return end
+    for _, t in ipairs(row[1]) do set[t] = true end
+    if row[2] and row[2] ~= 0 then AddTypes(row[2], set, depth + 1) end
+end
+
+local current = {}       -- [type] = true
+local where = ""
+function BI.Detect()
+    if not index then BuildIndex() end
+    local zone = Text(GetRealZoneText) or Text(GetZoneText)
+    local sub, mini = Text(GetSubZoneText), Text(GetMinimapZoneText)
+    local ok, inside = pcall(IsInInstance)
+    inside = ok and Plain(inside) and inside or false
+    local first, second = index.world, index.inst
+    if inside then first, second = index.inst, index.world end
+    local set, seen = {}, {}
+    for _, name in ipairs({ sub or "", mini or "", zone or "" }) do
+        if name ~= "" and not seen[name] then
+            seen[name] = true
+            for _, id in ipairs(first[name] or second[name] or {}) do AddTypes(id, set, 0) end
+        end
+    end
+    current = set
+    where = sub or zone or ""
+    return set
+end
+
+function BI.Current() return current end
+function BI.Where() return where end
+function BI.List(set)
+    local list = {}
+    for t in pairs(set or current) do if BI.TYPES[t] then list[#list + 1] = t end end
+    table.sort(list)
+    return list
+end
+function BI.Colored(t, full)
+    local b = BI.TYPES[t]
+    return "|cff" .. b.color .. (full and b.full or b.short) .. "|r"
+end
+function BI.Names(full, sep)
+    local out = {}
+    for _, t in ipairs(BI.List()) do out[#out + 1] = BI.Colored(t, full) end
+    return table.concat(out, sep or ", ")
+end
+
+---------------------------------------------------------------------------
+-- The gear: equipped items with a biome line
+---------------------------------------------------------------------------
+local STAT = {
+    { "attack power", "AP" }, { "spell power", "SP" }, { "spell damage", "SP" }, { "healing", "HP" },
+    { "strength", "STR" }, { "agility", "AGI" }, { "stamina", "STA" }, { "intellect", "INT" },
+    { "spirit", "SPI" }, { "armor", "Armor" }, { "defense", "DEF" }, { "dodge", "Dodge" },
+    { "parry", "Parry" }, { "block", "Block" }, { "critical", "Crit" }, { "hit", "Hit" },
+    { "haste", "Haste" }, { "resistance", "Res" }, { "speed", "Speed" }, { "health", "Health" },
+    { "mana", "Mana" },
+}
+local function Abbr(words)
+    words = words:lower()
+    for _, s in ipairs(STAT) do
+        if words:find(s[1], 1, true) then return s[2] end
+    end
+    return nil
+end
+
+-- \"Increases healing done by up to 24 and damage done by up to 8 for all magical
+-- spells ... in Forest and Grassland areas.\" -> \"+24 HP / +8 SP\"
+function BI.Short(line)
+    local l = line:lower()
+    local parts = {}
+    local function Add(s) for _, p in ipairs(parts) do if p == s then return end end parts[#parts + 1] = s end
+    local heal = l:match("healing[%a ]-by up to (%d+)") or l:match("healing[%a ]-by (%d+)")
+    if heal then Add("+" .. heal .. " HP") end
+    local dmg = l:match("damage done[%a ]-by up to (%d+)") or l:match("damage[%a ]-by up to (%d+)")
+    if dmg and (l:find("spell", 1, true) or l:find("magic", 1, true)) then Add("+" .. dmg .. " SP")
+    elseif dmg then Add("+" .. dmg .. " Dmg") end
+    local mp5 = l:match("(%d+) mana per 5") or l:match("(%d+) mana every 5")
+    if mp5 then Add("+" .. mp5 .. " MP5") end
+    local hp5 = l:match("(%d+) health per 5") or l:match("(%d+) health every 5")
+    if hp5 then Add("+" .. hp5 .. " HP5") end
+    local ap = l:match("(%d+) attack power") or l:match("attack power by (%d+)")
+    if ap then Add("+" .. ap .. " AP") end
+    for n, words in l:gmatch("%+(%d+)%%? ([%a ]-) in ") do
+        local a = Abbr(words)
+        if a then Add("+" .. n .. " " .. a) end
+    end
+    for n, words in l:gmatch("%+(%d+) ([%a]+)") do
+        local a = Abbr(words)
+        if a and #parts == 0 then Add("+" .. n .. " " .. a) end
+    end
+    for words, n in l:gmatch("([%a ]-) by (%d+)%%") do
+        local a = Abbr(words)
+        if a then Add("+" .. n .. "% " .. a) end
+    end
+    if l:find("tripled", 1, true) then Add("x3") elseif l:find("doubled", 1, true) then Add("x2") end
+    if #parts == 0 then
+        local s = line:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        s = s:gsub("^Equip: ", ""):gsub("^Use: ", "")
+        if #s > 28 then s = s:sub(1, 26) .. "..." end
+        return s
+    end
+    return table.concat(parts, " / ")
+end
+
+-- the biome ids a tooltip line names (\"... in Forest and Grassland areas\")
+local function LineBiomes(l)
+    if not l:find("in ", 1, true) then return nil end
+    local found
+    for id, b in pairs(BI.TYPES) do
+        for _, w in ipairs(b.words) do
+            -- "in Forest and Grassland areas", "in deserts", "in snowy areas"
+            if l:find("in " .. w, 1, true) or l:find("in the " .. w, 1, true) then
+                found = found or {}
+                found[id] = true
+                break
+            end
+        end
+    end
+    return found
+end
+
+local SLOTS = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 }
+local gear = {}
+function BI.ScanGear()
+    gear = {}
+    local api = C_TooltipInfo and C_TooltipInfo.GetInventoryItem
+    for _, slot in ipairs(SLOTS) do
+        local link = GetInventoryItemLink("player", slot)
+        if link and api then
+            local ok, data = pcall(api, "player", slot)
+            local lines = ok and type(data) == "table" and data.lines
+            local entry
+            for i = 2, lines and #lines or 0 do
+                local t = lines[i].leftText
+                if Plain(t) and type(t) == "string" then
+                    local types = LineBiomes(t:lower())
+                    if types then
+                        entry = entry or { slot = slot, link = link, types = {}, effects = {} }
+                        for k in pairs(types) do entry.types[k] = true end
+                        entry.effects[#entry.effects + 1] = BI.Short(t)
+                    end
+                end
+            end
+            if entry then
+                local _, _, q = GetItemInfo(link)
+                entry.quality = q or 1
+                entry.icon = GetInventoryItemTexture("player", slot)
+                gear[#gear + 1] = entry
+            end
+        end
+    end
+    return gear
+end
+function BI.Gear() return gear end
+function BI.Active(entry)
+    for t in pairs(entry.types) do if current[t] then return true end end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+local win
+local PAD, ICON, ROW_GAP = 8, 14, 3
+
+local function Row(i)
+    win.rows[i] = win.rows[i] or (function()
+        local r = CreateFrame("Button", nil, win)
+        r:SetHeight(ICON + 2)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(ICON, ICON)
+        r.icon:SetPoint("LEFT", 0, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.name = r:CreateFontString(nil, "OVERLAY")
+        r.name:SetPoint("LEFT", r.icon, "RIGHT", 5, 0)
+        r.name:SetJustifyH("LEFT")
+        r.eff = r:CreateFontString(nil, "OVERLAY")
+        r.eff:SetJustifyH("LEFT")
+        r:RegisterForClicks("AnyUp")
+        r:SetScript("OnEnter", function(self)
+            if not self.slot then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetInventoryItem("player", self.slot)
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- the item link: click opens it, Shift + click puts it into the chat line
+        r:SetScript("OnClick", function(self)
+            if not self.link then return end
+            if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+                ChatEdit_InsertLink(self.link)
+            elseif SetItemRef then
+                pcall(SetItemRef, self.link:match("|H(.-)|h") or "", self.link, "LeftButton")
+            end
+        end)
+        return r
+    end)()
+    return win.rows[i]
+end
+
+local function Build()
+    if win then return end
+    win = CreateFrame("Frame", "HUF_Biomes", UIParent, "BackdropTemplate")
+    win:SetFrameStrata("MEDIUM")
+    win:SetClampedToScreen(true)
+    win.bg = win:CreateTexture(nil, "BACKGROUND")
+    win.bg:SetAllPoints()
+    win.edge = win:CreateTexture(nil, "BORDER")
+    win.edge:SetPoint("TOPLEFT", 0, 0)
+    win.edge:SetPoint("TOPRIGHT", 0, 0)
+    win.edge:SetHeight(1)
+    win.title = win:CreateFontString(nil, "OVERLAY")
+    win.title:SetPoint("TOPLEFT", PAD, -PAD)
+    win.title:SetJustifyH("LEFT")
+    win.empty = win:CreateFontString(nil, "OVERLAY")
+    win.empty:SetJustifyH("LEFT")
+    win.rows = {}
+end
+
+function BI.Frame() return win end
+
+function BI.Place()
+    if not win then return end
+    local c = C()
+    local p = c.point
+    win:SetScale(c.scale or 1)
+    win:ClearAllPoints()
+    win:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
+end
+
+function BI.Refresh()
+    local c = C()
+    if not (c and c.enabled) then if win then win:Hide() end return end
+    Build()
+    local size, font, outline = c.fontSize or 12, c.font, c.outline
+    ns.ApplyFont(win.title, font, size, outline)
+    ns.ApplyFont(win.empty, font, size - 1, outline)
+    win.bg:SetColorTexture(0.03, 0.03, 0.04, c.bgAlpha or 0.75)
+    win.edge:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.9)
+    local names = BI.Names(false, " · ")
+    win.title:SetText(names ~= "" and names or "|cff888888No biome here|r")
+    -- rows: active first, then the rest (greyed) when shown
+    local list = {}
+    for _, e in ipairs(gear) do if BI.Active(e) then list[#list + 1] = e end end
+    if c.showInactive then
+        for _, e in ipairs(gear) do if not BI.Active(e) then list[#list + 1] = e end end
+    end
+    local nameW, effW, y = 0, 0, -(PAD + size + 6)
+    for i, e in ipairs(list) do
+        local r = Row(i)
+        local on = BI.Active(e)
+        r.slot, r.link = e.slot, e.link
+        ns.ApplyFont(r.name, font, size - 1, outline)
+        ns.ApplyFont(r.eff, font, size - 1, outline)
+        r.icon:SetTexture(e.icon)
+        r.icon:SetDesaturated(not on)
+        r.icon:SetAlpha(on and 1 or 0.5)
+        local name = e.link:match("%[(.-)%]") or e.link
+        if on then
+            local qc = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
+            r.name:SetText((qc and qc.hex or "|cffffffff") .. "[" .. name .. "]|r")
+        else
+            r.name:SetText("|cff6e6e6e[" .. name .. "]|r")
+        end
+        r.eff:SetText((on and "|cffe6e6e6" or "|cff6e6e6e") .. table.concat(e.effects, " / ") .. "|r")
+        nameW = math.max(nameW, r.name:GetStringWidth())
+        effW = math.max(effW, r.eff:GetStringWidth())
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", PAD, y)
+        y = y - (ICON + 2 + ROW_GAP)
+        r:Show()
+    end
+    for i = #list + 1, #win.rows do win.rows[i]:Hide() end
+    -- the effect column starts at one place for every row
+    local effX = ICON + 5 + math.ceil(nameW) + 14
+    for i = 1, #list do
+        local r = win.rows[i]
+        r.eff:ClearAllPoints()
+        r.eff:SetPoint("LEFT", r, "LEFT", effX, 0)
+        r:SetWidth(effX + math.ceil(effW))
+    end
+    if #list == 0 then
+        win.empty:SetText(#gear == 0 and "|cff888888No biome gear equipped|r" or "|cff888888No biome gear active here|r")
+        win.empty:ClearAllPoints()
+        win.empty:SetPoint("TOPLEFT", PAD, y)
+        win.empty:Show()
+        y = y - size - 2
+        effW = math.max(effW, win.empty:GetStringWidth())
+    else
+        win.empty:Hide()
+    end
+    local w = math.max(win.title:GetStringWidth(), #list > 0 and (effX + effW) or effW, 120) + PAD * 2
+    win:SetSize(math.ceil(w), math.ceil(-y + PAD - ROW_GAP))
+    BI.Place()
+    win:Show()
+end
+
+local function Update()
+    if not ns.db then return end
+    BI.Detect()
+    BI.ScanGear()
+    BI.Refresh()
+    if ns.DataBars and ns.DataBars.UpdateType then pcall(ns.DataBars.UpdateType, "biome") end
+end
+BI.Update = Update
+
+-- zone changes may come several in a row: one update a moment later
+local pending
+local function Soon()
+    if pending then return end
+    pending = true
+    C_Timer.After(0.3, function() pending = nil Update() end)
+end
+for _, ev in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
+                      "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
+    ns.On(ev, Soon)
+end
+ns.OnLogin(Update)
+ns.OnRefresh(function() if ns.db then BI.Refresh() end end)

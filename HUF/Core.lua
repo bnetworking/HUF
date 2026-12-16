@@ -695,6 +695,10 @@ local function BuildDefaults()
             chatLinks = true,                                      -- quest links in chat: coloured, a click opens HUF's quest window
         },
         -- the game's tooltips (Utility Frames > Tooltips)
+        -- WoW: Forever biomes (Utility Frames > Biomes): the window with this place's
+        -- biomes and the equipped biome gear
+        biomes = { enabled = false, point = { "TOPRIGHT", "TOPRIGHT", -250, -240 }, scale = 1,
+                   font = "GLOBAL", fontSize = 12, outline = "GLOBAL", bgAlpha = 0.75, showInactive = true },
         tooltip = {
             enabled = true,
             anchor = "CURSOR_RIGHT",     -- CURSOR_LEFT | CURSOR_RIGHT | FIXED

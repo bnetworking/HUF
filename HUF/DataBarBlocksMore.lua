@@ -94,6 +94,43 @@ Type("location", {
     Click = function() if ToggleWorldMap then ToggleWorldMap() end end,
 })
 
+---------------------------------------------------------------------------
+-- Biome: the biomes of this place (Biomes.lua), short names in their colours
+---------------------------------------------------------------------------
+Type("biome", {
+    title = "Biome", showIcon = false,
+    settings = { full = false },
+    icon = { file = "Interface\\Icons\\INV_Misc_Herb_19" },
+    Text = function(b)
+        local BI = ns.Biomes
+        if not BI then return "" end
+        local s = BI.Names(b.cfg.settings.full, " · ")
+        if s == "" then return "No biome", 0.55, 0.55, 0.55 end
+        return s
+    end,
+    Tooltip = function(_, tt)
+        local BI = ns.Biomes
+        tt:SetText("Biomes here")
+        if not BI then return end
+        local list = BI.List()
+        if #list == 0 then Line(tt, BI.Where(), "none") end
+        for _, t in ipairs(list) do tt:AddLine(BI.Colored(t, true)) end
+        local any = false
+        for _, e in ipairs(BI.Gear()) do
+            if not any then tt:AddLine(" ") any = true end
+            local on = BI.Active(e)
+            tt:AddDoubleLine((on and "" or "|cff6e6e6e") .. (e.link:match("%[(.-)%]") or "?"),
+                table.concat(e.effects, " / "), 1, 1, 1, on and 0.9 or 0.45, on and 0.9 or 0.45, on and 0.9 or 0.45)
+        end
+        Line(tt, "Click: the biome window (Utility Frames > Biomes).")
+    end,
+    Click = function()
+        local c = ns.db.biomes
+        c.enabled = not c.enabled
+        if ns.Biomes then ns.Biomes.Update() end
+    end,
+})
+
 local function Coords()
     if not (C_Map and C_Map.GetBestMapForUnit) then return nil end
     local map = Safe(C_Map.GetBestMapForUnit, "player")
