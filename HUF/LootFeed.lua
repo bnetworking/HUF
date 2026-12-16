@@ -722,7 +722,9 @@ local ITEM_KEYS = {
     "LOOT_ITEM_CREATED_SELF_MULTIPLE", "LOOT_ITEM_CREATED_SELF",
 }
 ---------------------------------------------------------------------------
--- Other people's loot (option "Show loot of": SELF / TEAM / GROUP)
+-- Other people's loot (option "Show loot of": SELF / TEAM / TEAM_GROUP / AUTO / GROUP;
+-- TEAM_GROUP: the MMT team members who are in your group, nobody else;
+-- AUTO: TEAM_GROUP while every online team member is in your group, else TEAM)
 -- Their chat lines ("Name receives loot: ...") are read outside instances
 -- (inside, the game makes them secret); for the MMT team MMT also passes
 -- each client's own loot on (MMT.OnTeamLoot), which works in instances too.
@@ -763,6 +765,8 @@ local function MatchAll(key, text)
     for k, at in ipairs(c.order) do out[at] = caps[k] end
     return out
 end
+local InGroup     -- below: is this team key in my group
+
 -- the looter as shown (MMT's privacy name for a team member), or nil when
 -- the setting leaves this person out
 local function Looter(name)
@@ -771,6 +775,7 @@ local function Looter(name)
     local M = _G.MMT
     local key = type(M) == "table" and type(M.Resolve) == "function" and M.Resolve(name) or nil
     if who == "TEAM" and not key then return nil end
+    if who == "TEAM_GROUP" and not InGroup(key) then return nil end
     if key and type(M.ShownName) == "function" then
         local ok, shown = pcall(M.ShownName, key)
         if ok and type(shown) == "string" and shown ~= "" then return shown end
@@ -778,6 +783,78 @@ local function Looter(name)
     return (name:gsub("%-.*$", ""))
 end
 local recent = {}
+
+-- where others' loot went (/huf debug report): counts and the last few lines
+local stats = { secret = 0, other = 0, nomatch = 0, dropped = 0, chat = 0, chatDup = 0,
+                comm = 0, commDup = 0, commOut = 0, last = {} }
+LF.stats = stats
+local function Note(fmt, ...)
+    local line = ("%s " .. fmt):format(date("%H:%M:%S"), ...)
+    table.insert(stats.last, line)
+    if #stats.last > 8 then table.remove(stats.last, 1) end
+end
+LF.Note = Note
+
+-- the MMT team members in your group, by team key. Rebuilt when the group
+-- changes; a name the game keeps secret (instances) keeps the last list.
+local teamInGroup = {}
+local myKey                 -- my own team key (MMT), from the last rebuild
+local function RebuildTeamInGroup()
+    local M = _G.MMT
+    if not (type(M) == "table" and type(M.Resolve) == "function") then return end
+    if not IsInGroup() then teamInGroup = {} return end
+    local units = {}
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do units[#units + 1] = "raid" .. i end
+    else
+        for i = 1, 4 do units[#units + 1] = "party" .. i end
+    end
+    local found = {}
+    for _, unit in ipairs(units) do
+        local okE, exists = pcall(UnitExists, unit)
+        if okE and exists and not ns.IsSecret(exists) then
+            local ok, n, realm = pcall(UnitName, unit)
+            if not ok or ns.IsSecret(n) or ns.IsSecret(realm) then return end   -- keep the last list
+            if type(n) == "string" and n ~= "" then
+                local full = (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm) or n
+                local okR, key = pcall(M.Resolve, full)
+                if not (okR and key) then okR, key = pcall(M.Resolve, n) end
+                if okR and key then found[key] = true end
+            end
+        end
+    end
+    teamInGroup = found
+    local okP, pn, pr = pcall(UnitName, "player")
+    if okP and type(pn) == "string" and not ns.IsSecret(pn) then
+        local okR, k = pcall(M.Resolve, (type(pr) == "string" and pr ~= "") and (pn .. "-" .. pr) or pn)
+        if not (okR and k) then okR, k = pcall(M.Resolve, pn) end
+        myKey = okR and k or myKey
+    end
+end
+-- every ONLINE team member (MMT's online state: its heartbeat and the guild
+-- roster) is in my group, and at least one is; an offline member doesn't
+-- count. Asked for each loot row, so people logging in or out count at once.
+local function WholeTeamInGroup()
+    local M = _G.MMT
+    if not (type(M) == "table" and type(M.db) == "table" and type(M.db.team) == "table") then return false end
+    if not IsInGroup() or next(teamInGroup) == nil then return false end
+    for key in pairs(M.db.team) do
+        if key ~= myKey and not teamInGroup[key] then
+            local self = type(M.IsSelf) == "function" and select(2, pcall(M.IsSelf, key)) == true
+            local okO, online = true, false
+            if type(M.IsOnline) == "function" then okO, online = pcall(M.IsOnline, key) end
+            if not self and okO and online then return false end
+        end
+    end
+    return true
+end
+LF.WholeTeamInGroup = WholeTeamInGroup
+LF.RebuildTeamInGroup = RebuildTeamInGroup
+for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+    ns.On(ev, function() pcall(RebuildTeamInGroup) end)
+end
+ns.OnLogin(function() pcall(RebuildTeamInGroup) end)
+InGroup = function(key) return key ~= nil and teamInGroup[key] == true end
 
 -- a looter's class: MMT's team list (key), else the group member of that name
 local function ClassOf(name, key)
@@ -809,7 +886,8 @@ end
 function LF.Who()
     local w = Cfg().who
     if w == nil then w = LF.HasMMT() and "TEAM" or "SELF" end
-    if w == "TEAM" and not LF.HasMMT() then w = "SELF" end
+    if (w == "TEAM" or w == "TEAM_GROUP" or w == "AUTO") and not LF.HasMMT() then w = "SELF" end
+    if w == "AUTO" then w = WholeTeamInGroup() and "TEAM_GROUP" or "TEAM" end
     return w
 end
 local function Fresh(who, link)
@@ -820,26 +898,44 @@ local function Fresh(who, link)
     return true
 end
 local function OnOtherLoot(text, sender)
+    stats.other = stats.other + 1
     for _, key in ipairs(OTHER_KEYS) do
         local caps = MatchAll(key, text)
         if caps then
             local name, item, count = caps[1], caps[2], caps[3]
             if type(sender) == "string" and sender ~= "" and not ns.IsSecret(sender) then name = sender end
             local who = Looter(name)
-            if not who then return end
             local M = _G.MMT
             local key = type(M) == "table" and type(M.Resolve) == "function" and M.Resolve(name) or nil
+            if not who then
+                stats.dropped = stats.dropped + 1
+                Note("chat line dropped: looter '%s' (team key %s, in group %s, show %s)", tostring(name),
+                    tostring(key), tostring(InGroup(key)), LF.Who())
+                return
+            end
             local link = type(item) == "string" and item:match("|H(item:[^|]+)|h")
-            if link and Fresh(who, link) then ShowItem(link, tonumber(count) or 1, nil, who, ClassOf(name, key)) end
+            if link and Fresh(who, link) then
+                stats.chat = stats.chat + 1
+                ShowItem(link, tonumber(count) or 1, nil, who, ClassOf(name, key))
+            elseif link then
+                stats.chatDup = stats.chatDup + 1
+            end
             return
         end
     end
+    -- someone else's line no format matched (your own lines never get here)
+    stats.nomatch = stats.nomatch + 1
+    Note("no match: %s", (text:gsub("|", "||"):sub(1, 90)))
 end
 -- MMT: a team member's own loot, sent by their client
 function LF.TeamLoot(key, link, count)
     local c = Cfg()
     local w = LF.Who()
-    if not (c.enabled and (w == "TEAM" or w == "GROUP")) then return end
+    if not (c.enabled and (w == "TEAM" or w == "GROUP" or w == "TEAM_GROUP")) then return end
+    if w == "TEAM_GROUP" and not InGroup(key) then
+        stats.commOut = stats.commOut + 1
+        return
+    end
     local M = _G.MMT
     local who
     if type(M) == "table" and type(M.ShownName) == "function" then
@@ -848,8 +944,25 @@ function LF.TeamLoot(key, link, count)
     end
     who = type(who) == "string" and who ~= "" and who or tostring(key):gsub("%-.*$", "")
     if type(link) == "string" and Fresh(who, link) then
+        stats.comm = stats.comm + 1
+        Note("row from MMT (no chat line first): %s", tostring(key))
         ShowItem(link, tonumber(count) or 1, nil, who, ClassOf(tostring(key), key))
+    elseif type(link) == "string" then
+        stats.commDup = stats.commDup + 1
     end
+end
+
+function LF.Report(add)
+    local s = stats
+    local inG = {}
+    for k in pairs(teamInGroup) do inG[#inG + 1] = tostring(k) end
+    table.sort(inG)
+    add(("loot feed: show=%s (setting %s) whole online team grouped=%s team in group=[%s]"):format(
+        LF.Who(), tostring(Cfg().who), tostring(WholeTeamInGroup()), table.concat(inG, ", ")))
+    add(("  others' chat lines: read=%d secret (skipped)=%d no match=%d dropped=%d -> rows %d (repeats %d)"):format(
+        s.other, s.secret, s.nomatch, s.dropped, s.chat, s.chatDup))
+    add(("  MMT team loot: rows %d (already shown from chat %d, not in group %d)"):format(s.comm, s.commDup, s.commOut))
+    for _, l in ipairs(s.last) do add("  " .. l) end
 end
 ns.OnLogin(function()
     local M = _G.MMT
@@ -1034,6 +1147,7 @@ events:SetScript("OnEvent", function(_, event, text, sender)
         return
     end
     local h = CHAT[event]
+    if event == "CHAT_MSG_LOOT" and ns.IsSecret(text) then stats.secret = stats.secret + 1 end
     if h and type(text) == "string" and not ns.IsSecret(text) then
         local ok, err = pcall(h[2], text, sender)
         if not ok then ns.LogError("lootfeed", err) end
