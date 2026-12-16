@@ -601,9 +601,20 @@ local function Item(i)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b:SetScript("OnClick", function(self)
             if self.kind ~= "choice" and self.kind ~= "reward" then return end
-            if IsModifiedClick and IsModifiedClick("CHATLINK") and GetQuestLogItemLink then
-                local link = Safe(GetQuestLogItemLink, self.kind, self.idx, self.questID)
-                if link then ChatEdit_InsertLink(link) end
+            local link = GetQuestLogItemLink and Safe(GetQuestLogItemLink, self.kind, self.idx, self.questID)
+            if (type(link) ~= "string" or ns.IsSecret(link)) and self.itemID then
+                local _, l = (C_Item and C_Item.GetItemInfo or GetItemInfo)(self.itemID)
+                link = l
+            end
+            if type(link) ~= "string" or ns.IsSecret(link) then return end
+            -- shift while typing in chat: the link into the chat line; shift
+            -- otherwise and ctrl (the game's dress-up key): the Dressing Room
+            local typing = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+            if IsShiftKeyDown() and typing then
+                ChatEdit_InsertLink(link)
+            elseif IsShiftKeyDown() or IsControlKeyDown() or (IsModifiedClick and IsModifiedClick("DRESSUP")) then
+                if DressUpItemLink then pcall(DressUpItemLink, link)
+                elseif HandleModifiedItemClick then pcall(HandleModifiedItemClick, link) end
             end
         end)
         items[i] = b
