@@ -59,12 +59,17 @@ local function Mat(key)
 end
 
 -- the lines for one item: { {chance text, material text}, ... } or nil
+-- (link: an item link or an item ID; second result: why not, for the report)
 function DE.Lines(link)
-    if type(link) ~= "string" then return nil end
+    if type(link) ~= "string" and type(link) ~= "number" then return nil, "no item" end
     local _, _, quality, ilvl, minLevel, _, _, _, equipLoc, _, _, classID = GetItemInfo(link)
-    if not quality or quality < 2 or quality > 4 then return nil end
-    if classID ~= 2 and classID ~= 4 then return nil end                  -- weapons and armour only
-    if equipLoc == "" or equipLoc == "INVTYPE_BODY" or equipLoc == "INVTYPE_TABARD" or equipLoc == nil then return nil end
+    if not quality then
+        if type(link) == "number" and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, link) end
+        return nil, "item not loaded yet"
+    end
+    if quality < 2 or quality > 4 then return nil, "quality " .. tostring(quality) end
+    if classID ~= 2 and classID ~= 4 then return nil, "class " .. tostring(classID) end   -- weapons and armour only
+    if equipLoc == "" or equipLoc == "INVTYPE_BODY" or equipLoc == "INVTYPE_TABARD" or equipLoc == nil then return nil, "slot " .. tostring(equipLoc) end
     local level = (minLevel and minLevel > 0) and minLevel or math.max(1, (ilvl or 5) - 5)
     local r = Row(level)
     local dust = ("%s |cffffffffx%s|r"):format(Mat(r[2]), r[3])
@@ -125,13 +130,28 @@ function DE.Wanted()
     return DE.KnowsEnchanting()
 end
 
-local function OnItem(tt)
+DE.last = "no item tooltip seen yet"
+DE.hook = "none"
+local function OnItem(tt, data)
     if not (tt == GameTooltip or tt == ItemRefTooltip) or (tt.IsForbidden and tt:IsForbidden()) then return end
-    if not DE.Wanted() then return end
-    local ok, _, link = pcall(tt.GetItem, tt)
-    if not ok or ns.IsSecret(link) then return end
-    local lines = DE.Lines(link)
-    if not lines then return end
+    if not DE.Wanted() then DE.last = "not wanted (setting / Enchanting)" return end
+    -- the item: the tooltip data's ID (like the bag counts), else the tooltip's link
+    local item = data and data.id
+    if ns.IsSecret(item) or type(item) ~= "number" then
+        item = nil
+        local hl = data and data.hyperlink
+        if type(hl) == "string" and not ns.IsSecret(hl) then item = hl end
+    end
+    if not item and tt.GetItem then
+        local ok, _, link = pcall(tt.GetItem, tt)
+        if ok and type(link) == "string" and not ns.IsSecret(link) then item = link end
+    end
+    if not item then DE.last = "no item ID / link on the tooltip" return end
+    if tt.hufDEFor == item then return end
+    local lines, why = DE.Lines(item)
+    if not lines then DE.last = ("item %s: %s"):format(tostring(item), tostring(why)) return end
+    DE.last = ("item %s: %d lines added"):format(tostring(item), #lines)
+    tt.hufDEFor = item
     tt:AddLine("Disenchants into:", 0.6, 0.4, 1)
     for _, l in ipairs(lines) do
         tt:AddDoubleLine("  " .. l[2], l[1], 1, 0.82, 0, 0.8, 0.8, 0.8)
@@ -142,6 +162,30 @@ ns.OnLogin(function()
     local TDP = TooltipDataProcessor
     local T = Enum and Enum.TooltipDataType
     if TDP and TDP.AddTooltipPostCall and T and T.Item then
-        TDP.AddTooltipPostCall(T.Item, function(tt) pcall(OnItem, tt) end)
+        TDP.AddTooltipPostCall(T.Item, function(tt, data)
+            local ok, err = pcall(OnItem, tt, data)
+            if not ok then DE.last = "error: " .. tostring(err) end
+        end)
+        DE.hook = "TooltipDataProcessor"
+    else
+        -- older tooltips: the item event on the tooltip itself
+        for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
+            if tt and tt.HookScript and tt:HasScript("OnTooltipSetItem") then
+                tt:HookScript("OnTooltipSetItem", function(self)
+                    local ok, err = pcall(OnItem, self, nil)
+                    if not ok then DE.last = "error: " .. tostring(err) end
+                end)
+                DE.hook = "OnTooltipSetItem"
+            end
+        end
+    end
+    for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
+        if tt and tt.HookScript then tt:HookScript("OnTooltipCleared", function(self) self.hufDEFor = nil end) end
     end
 end)
+
+function DE.Report(add)
+    local c = ns.db and ns.db.tooltip or {}
+    add(("disenchant: mode=%s tooltips=%s enchanting=%s hook=%s last=%s"):format(tostring(c.disenchant),
+        tostring(c.enabled), tostring(DE.KnowsEnchanting()), DE.hook, tostring(DE.last)))
+end

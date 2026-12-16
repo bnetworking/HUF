@@ -319,6 +319,7 @@ function ns.FrameReport(add)
     if ns.ActionBars then ns.ActionBars.Report(add) end
     if ns.ExtraBars then ns.ExtraBars.Report(add) end
     if ns.Bags then ns.Bags.Report(add) end
+    if ns.Disenchant and ns.Disenchant.Report then pcall(ns.Disenchant.Report, add) end
     if ns.Windows then ns.Windows.Report(add) end
     if ns.QuestLog then ns.QuestLog.Report(add) end
     if ns.QuestLinks then ns.QuestLinks.Report(add) end

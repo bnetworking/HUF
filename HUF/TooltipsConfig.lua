@@ -49,7 +49,9 @@ ns.RegisterPage("tooltips", "Tooltips", "utility", function(page)
         { value = "NONE", text = "No border" } },
         G("border"), S("border"), "The tooltip's edge in HUF's accent colour, a colour of your own, or no edge at all.")
     local bc = R:Color("Border Colour", G("borderColor"), S("borderColor"))
-    table.insert(page.widgets, { Refresh = function()
-        UI.SetActive(bc, T().enabled and T().border == "CUSTOM")
-    end })
+    local host = page
+    while host and not host.widgets do host = host:GetParent() end
+    local function BorderColour() UI.SetActive(bc, T().enabled and T().border == "CUSTOM") end
+    if host then table.insert(host.widgets, { Refresh = BorderColour }) end
+    BorderColour()
 end)
