@@ -1113,6 +1113,27 @@ local function BoxSpecs()
             end,
             apply = BI.Place }
     end
+    local SC = ns.SwingCast
+    if SC and ns.db.swingTimer then
+        local s = function() return ns.db.swingTimer end
+        list.swingtimer = { label = "Swing timer", page = "databars", on = function() return s().enabled end,
+            frame = SC.SwingFrame, point = function() return s().point end,
+            size = function()
+                local f = SC.SwingFrame()
+                if f and f:GetWidth() > 1 then return f:GetWidth(), f:GetHeight() end
+                return 220, 48
+            end,
+            apply = SC.ApplySwing }
+        local c = function() return ns.db.castBar end
+        list.castbar = { label = "Cast bar", page = "databars", on = function() return c().enabled end,
+            frame = SC.CastFrame, point = function() return c().point end,
+            size = function()
+                local f = SC.CastFrame()
+                if f and f:GetWidth() > 1 then return f:GetWidth(), f:GetHeight() end
+                return 240, 18
+            end,
+            apply = SC.ApplyCast }
+    end
     local LF = ns.LootFeed
     if LF and ns.db.lootFeed then
         local c = function() return ns.db.lootFeed end
@@ -1245,6 +1266,7 @@ end
 
 local function LayoutBoxes()
     pcall(Movers.LayoutPetsPreview)
+    if ns.SwingCast then pcall(ns.SwingCast.Preview) end
     if ns.unlocked then
         for id, spec in pairs(BoxSpecs()) do
             Box(id, spec)

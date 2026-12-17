@@ -44,6 +44,8 @@ local function Kill(frame)
     end)
 end
 
+Units.Kill = Kill      -- other parts of HUF park the game frames they replace (cast bar)
+
 local BLIZZARD = {
     player = { "PlayerFrame" },
     target = { "TargetFrame", "ComboFrame" },

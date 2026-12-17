@@ -377,7 +377,7 @@ local function BlocksPage(f)
 end
 
 ns.RegisterPage("databars", "Data Bars", "general", function(page)
-    local tabs = { { "bars", "Bars" }, { "blocks", "Blocks" }, { "minimap", "Minimap bar" } }
+    local tabs = { { "bars", "Bars" }, { "blocks", "Blocks" }, { "minimap", "Minimap bar" }, { "swing", "Swing Timer/Castbar" } }
     local subs, strip = {}, nil
     local function Show(k)
         for n, sf in pairs(subs) do sf:SetShown(n == k) end
@@ -399,17 +399,22 @@ ns.RegisterPage("databars", "Data Bars", "general", function(page)
     master.hufNoGate = true
     UI.Gate(page, master, function() return ns.db.dataBars.enabled end)
     strip = UI.SubTabs(page, tabs, Show)
+    strip.hufNoGate = true       -- the Swing Timer/Castbar tab works without data bars
     strip:SetPoint("TOPLEFT", 0, -45)
     strip:SetPoint("TOPRIGHT", 0, -45)
     subs.bars = SubFrame(page); BarsPage(subs.bars)
     subs.blocks = SubFrame(page); BlocksPage(subs.blocks)
     subs.minimap = SubFrame(page); ns.DataBarsTab(subs.minimap)
+    -- its own switches: not greyed out with the data bars
+    subs.swing = SubFrame(page); subs.swing.hufNoGate = true
+    if ns.SwingCastTab then ns.SwingCastTab(subs.swing) end
     strip:Bind(subs, Show)
     Show("bars")
     page.OpenTab = function(k) if subs[k] then Show(k) end end   -- ns.OpenConfigTab("databars", "minimap")
     page.OnRefresh = function() subs.blocks.ShowTypeOptions() end
     subs.blocks.ShowTypeOptions()
 end, function()
+    if ns.db.swingTimer.enabled or ns.db.castBar.enabled then return true end
     if not ns.db.dataBars.enabled then return false end
     if ns.db.dataBars.minimap.enabled then return true end
     for _, b in ipairs(ns.db.dataBars.bars) do if b.enabled then return true end end

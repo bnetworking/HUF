@@ -700,6 +700,22 @@ local function BuildDefaults()
         -- the game's tooltips (Utility Frames > Tooltips)
         -- WoW: Forever biomes (Utility Frames > Biomes): the window with this place's
         -- biomes and the equipped biome gear
+        -- swing timer and player cast bar (Data Bars > Swing Timer/Castbar)
+        swingTimer = {
+            enabled = false, point = { "BOTTOM", "BOTTOM", 0, 250 }, gap = 3, font = "GLOBAL", outline = "GLOBAL",
+            bars = {
+                mh = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.85, 0.85, 0.85), border = 1, borderColor = C(0, 0, 0) },
+                oh = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.7, 0.95), border = 1, borderColor = C(0, 0, 0) },
+                ranged = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.85, 0.4), border = 1, borderColor = C(0, 0, 0) },
+            },
+        },
+        castBar = {
+            enabled = false, point = { "BOTTOM", "BOTTOM", 0, 200 }, width = 240, height = 16, fontSize = 11,
+            font = "GLOBAL", outline = "GLOBAL", texture = "Fade", color = C(1, 0.7, 0.2), border = 1, borderColor = C(0, 0, 0),
+            iconSize = 18,
+            icon = { show = true, pos = "BOTTOMLEFT" }, name = { show = true, pos = "BOTTOMLEFT" },
+            time = { show = true, pos = "OUTRIGHT" }, target = { show = false, pos = "TOPLEFT" },
+        },
         biomes = { enabled = false, point = { "LEFT", "LEFT", 20, 0 }, scale = 1,
                    font = "GLOBAL", fontSize = 12, outline = "GLOBAL", bgAlpha = 0.75, showInactive = true },
         tooltip = {
