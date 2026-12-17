@@ -703,10 +703,11 @@ local function BuildDefaults()
         -- swing timer and player cast bar (Data Bars > Swing Timer/Castbar)
         swingTimer = {
             enabled = false, point = { "BOTTOM", "BOTTOM", 0, 250 }, gap = 3, font = "GLOBAL", outline = "GLOBAL",
+            detached = false,     -- each bar at its own place (bars.*.point) instead of stacked at point
             bars = {
-                mh = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.85, 0.85, 0.85), border = 1, borderColor = C(0, 0, 0) },
-                oh = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.7, 0.95), border = 1, borderColor = C(0, 0, 0) },
-                ranged = { width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.85, 0.4), border = 1, borderColor = C(0, 0, 0) },
+                mh = { point = { "BOTTOM", "BOTTOM", 0, 250 }, width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.85, 0.85, 0.85), border = 1, borderColor = C(0, 0, 0) },
+                oh = { point = { "BOTTOM", "BOTTOM", 0, 232 }, width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.7, 0.95), border = 1, borderColor = C(0, 0, 0) },
+                ranged = { point = { "BOTTOM", "BOTTOM", 0, 214 }, width = 220, height = 14, fontSize = 11, texture = "Fade", color = C(0.55, 0.85, 0.4), border = 1, borderColor = C(0, 0, 0) },
             },
         },
         castBar = {

@@ -17,10 +17,20 @@ function ns.SwingCastTab(f)
     -------------------------------------------------------------------
     -- left: swing timer
     -------------------------------------------------------------------
-    local L = UI.Column(f, 0, 0, COL_W)
+    -- examples on screen while this tab is open (unlock mode shows them too,
+    -- but there the settings can't be changed)
+    local pv = UI.Check(f, COL_W, "Preview the bars", function() return ns.SwingCast.preview end,
+        function(v) ns.SwingCast.SetPreview(v) end,
+        "Shows the swing bars and an example cast while this tab is open, so you see each change at once. Not saved: off again when you leave the tab.")
+    pv:SetPoint("TOPLEFT", 0, 0)
+    f:HookScript("OnHide", function() if ns.SwingCast.preview then ns.SwingCast.SetPreview(false) end end)
+
+    local L = UI.Column(f, 0, -26, COL_W)
     L:Header("Swing Timer")
     L:Check("Use HUF Swing Timer", G(SW, "enabled"), S(SW, "enabled"),
         "Bars for your main hand, offhand and ranged swings, counting down to the next one. Replaces the game's own swing timer (turned on again when you switch this off). Move it in unlock mode (/huf unlock).")
+    L:Check("Detach the bars", G(SW, "detached"), function(v) ns.SwingCast.SetDetached(v) end,
+        "Each bar on its own: move them one by one in unlock mode. Off: stacked under each other.")
     L:Cycle("Bar", { { value = "mh", text = "Main Hand" }, { value = "oh", text = "Offhand" }, { value = "ranged", text = "Ranged" } },
         function() return sel end, function(v) sel = v if ns.RefreshConfig then ns.RefreshConfig() end end,
         "Which bar the settings below change. Each bar has its own.")
@@ -31,13 +41,13 @@ function ns.SwingCastTab(f)
     L:Color("Bar colour", G(BAR, "color"), S(BAR, "color"))
     L:Slider("Border size", 0, 4, 1, G(BAR, "border"), S(BAR, "border"))
     L:Color("Border colour", G(BAR, "borderColor"), S(BAR, "borderColor"))
-    L:Slider("Space between the bars", 0, 20, 1, G(SW, "gap"), S(SW, "gap"))
+    L:Slider("Space between the bars (stacked)", 0, 20, 1, G(SW, "gap"), S(SW, "gap"))
     L:Note("The bar's name on its left, the time to the next swing on its right. A bar shows while that hand swings.")
 
     -------------------------------------------------------------------
     -- right: cast bar
     -------------------------------------------------------------------
-    local R = UI.Column(f, COL2_X, 0, COL_W)
+    local R = UI.Column(f, COL2_X, -26, COL_W)
     R:Header("Cast Bar")
     R:Check("Use HUF cast bar", G(CB, "enabled"), S(CB, "enabled"),
         "Your own casts. Replaces the game's cast bar (it comes back after /reload when you switch this off). Move it in unlock mode (/huf unlock).")

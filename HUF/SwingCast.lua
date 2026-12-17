@@ -77,6 +77,8 @@ end
 -- Swing timer
 ---------------------------------------------------------------------------
 local swing, swingBars = nil, {}
+-- examples on screen: unlock mode, or the settings tab's "Preview the bars"
+local function Previewing() return ns.unlocked or SC.preview end
 local timers = { mh = {}, oh = {}, ranged = {} }      -- endT, dur per hand
 local function SW() return ns.db.swingTimer end
 
@@ -101,20 +103,29 @@ local function LayoutSwing()
     if not swing then return end
     local s = SW()
     local y, wMax, any = 0, 1, false
-    local preview = ns.unlocked and s.enabled
+    local preview = Previewing() and s.enabled
     for _, k in ipairs(SC.HANDS) do
         local h = swingBars[k]
         local c = s.bars[k]
         StyleBar(h, c, c.width, c.height)
         Font(h.label, c.fontSize, s)
         Font(h.time, c.fontSize, s)
-        local on = preview or (timers[k].endT ~= nil)
+        local on = s.enabled and (preview or (timers[k].endT ~= nil))
         h:ClearAllPoints()
-        if on then
-            h:SetPoint("TOP", swing, "TOP", 0, -y)
-            y = y + h:GetHeight() + (s.gap or 3)
-            wMax = math.max(wMax, h:GetWidth())
-            any = true
+        if s.detached then
+            -- each bar at its own place
+            h:SetParent(UIParent)
+            h:SetFrameStrata("MEDIUM")
+            local p = c.point
+            h:SetPoint(p[1], UIParent, p[2], p[3] or 0, p[4] or 0)
+        else
+            h:SetParent(swing)
+            if on then
+                h:SetPoint("TOP", swing, "TOP", 0, -y)
+                y = y + h:GetHeight() + (s.gap or 3)
+                wMax = math.max(wMax, h:GetWidth())
+                any = true
+            end
         end
         h:SetShown(on)
         if preview and not timers[k].endT then
@@ -124,7 +135,7 @@ local function LayoutSwing()
         end
     end
     swing:SetSize(wMax, math.max(1, y - (s.gap or 3)))
-    swing:SetShown(s.enabled and any)
+    swing:SetShown(s.enabled and any and not s.detached)
 end
 SC.LayoutSwing = LayoutSwing
 
@@ -217,6 +228,25 @@ function SC.ApplySwing()
     LayoutSwing()
 end
 function SC.SwingFrame() return swing end
+function SC.SwingBar(k) return swingBars[k] end
+
+-- detach: every bar keeps the place it has now (in the stack) as its own
+function SC.SetDetached(v)
+    local s = SW()
+    if v and not s.detached and swing then
+        local was = SC.preview
+        SC.preview = true
+        LayoutSwing()
+        for _, k in ipairs(SC.HANDS) do
+            local h = swingBars[k]
+            local l, b = h:GetLeft(), h:GetBottom()
+            if l and b then s.bars[k].point = { "BOTTOMLEFT", "BOTTOMLEFT", math.floor(l + 0.5), math.floor(b + 0.5) } end
+        end
+        SC.preview = was
+    end
+    s.detached = v and true or false
+    LayoutSwing()
+end
 
 ---------------------------------------------------------------------------
 -- Cast bar
@@ -327,7 +357,7 @@ local function MakeCast()
     end
     c.OnCastHide = function()
         cast.endT = nil
-        if not ns.unlocked then cast:Hide() end
+        if not Previewing() then cast:Hide() end
     end
     cast:SetScript("OnUpdate", CastUpdate)
     cast:SetScript("OnEvent", function(_, event, unit, a2, a3, a4)
@@ -384,8 +414,8 @@ function SC.ApplyCast()
             ns.Units.Kill("PlayerCastingBarFrame")
             ns.Units.Kill("CastingBarFrame")
         end
-        PreviewCast(ns.unlocked)
-        if not ns.unlocked then ns.Cast.Start(cast.bar, "player") end
+        PreviewCast(Previewing())
+        if not Previewing() then ns.Cast.Start(cast.bar, "player") end
     else
         PreviewCast(false)
         ns.Cast.Stop(cast.bar, true)
@@ -398,9 +428,16 @@ function SC.CastFrame() return cast end
 function SC.Preview()
     if swing then LayoutSwing() end
     if cast and CB().enabled then
-        PreviewCast(ns.unlocked)
-        if not ns.unlocked then ns.Cast.Start(cast.bar, "player") end
+        PreviewCast(Previewing())
+        if not Previewing() then ns.Cast.Start(cast.bar, "player") end
     end
+end
+
+-- the settings tab's preview (not saved; off when the tab closes)
+function SC.SetPreview(v)
+    SC.preview = v and true or false
+    if v then SC.Apply() end
+    SC.Preview()
 end
 
 function SC.Apply()

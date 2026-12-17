@@ -1116,7 +1116,17 @@ local function BoxSpecs()
     local SC = ns.SwingCast
     if SC and ns.db.swingTimer then
         local s = function() return ns.db.swingTimer end
-        list.swingtimer = { label = "Swing timer", page = "databars", on = function() return s().enabled end,
+        for _, k in ipairs(SC.HANDS) do
+            list["swing" .. k] = { label = "Swing: " .. SC.LABEL[k], page = "databars",
+                on = function() return s().enabled and s().detached end,
+                frame = function() return SC.SwingBar(k) end, point = function() return s().bars[k].point end,
+                size = function()
+                    local b = s().bars[k]
+                    return b.width + 2 * (b.border or 1), b.height + 2 * (b.border or 1)
+                end,
+                apply = SC.ApplySwing }
+        end
+        list.swingtimer = { label = "Swing timer", page = "databars", on = function() return s().enabled and not s().detached end,
             frame = SC.SwingFrame, point = function() return s().point end,
             size = function()
                 local f = SC.SwingFrame()
