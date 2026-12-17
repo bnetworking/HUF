@@ -714,6 +714,7 @@ local function BuildDefaults()
             enabled = false, point = { "BOTTOM", "BOTTOM", 0, 200 }, width = 240, height = 16, fontSize = 11,
             font = "GLOBAL", outline = "GLOBAL", texture = "Fade", color = C(1, 0.7, 0.2), border = 1, borderColor = C(0, 0, 0),
             iconSize = 18,
+            latency = false, latencyColor = C(0.3, 0.55, 1),   -- the cast's last part (latency / cast time) coloured
             icon = { show = true, pos = "BOTTOMLEFT" }, name = { show = true, pos = "BOTTOMLEFT" },
             time = { show = true, pos = "OUTRIGHT" }, target = { show = false, pos = "TOPLEFT" },
         },

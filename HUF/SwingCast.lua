@@ -324,6 +324,38 @@ local function CastTimes()
     local _, _, _, s, e = UnitCastingInfo("player")
     if type(s) == "nil" then _, _, _, s, e = UnitChannelInfo("player") end
     if type(e) == "number" and not IsSecret(e) then cast.endT = e / 1000 else cast.endT = nil end
+    cast.durMS = (type(s) == "number" and type(e) == "number" and not IsSecret(s) and not IsSecret(e)) and (e - s) or nil
+end
+
+-- latency: the part of the bar the cast spends on its way to the server and
+-- back (world latency / cast time): at the end of a cast, at the start of a
+-- channel (it drains towards the left)
+local function ShowLatency(share)
+    local c = CB()
+    local t = cast.lat
+    if not (c.latency and share and share > 0) then t:Hide() return end
+    local w = cast.bar:GetWidth()
+    if not w or w <= 0 then t:Hide() return end
+    t:ClearAllPoints()
+    if cast.bar.channel then
+        t:SetPoint("TOPLEFT", cast.bar, "TOPLEFT")
+        t:SetPoint("BOTTOMLEFT", cast.bar, "BOTTOMLEFT")
+    else
+        t:SetPoint("TOPRIGHT", cast.bar, "TOPRIGHT")
+        t:SetPoint("BOTTOMRIGHT", cast.bar, "BOTTOMRIGHT")
+    end
+    t:SetWidth(math.max(1, w * math.min(1, share)))
+    local col = c.latencyColor or { r = 0.3, g = 0.55, b = 1 }
+    t:SetVertexColor(col.r, col.g, col.b, 0.65)
+    t:Show()
+end
+
+local function LatencyShare()
+    if not cast.durMS or cast.durMS <= 0 then return nil end
+    local _, _, home, world = GetNetStats()
+    local ms = (type(world) == "number" and world > 0) and world or home
+    if type(ms) ~= "number" or ms <= 0 then return nil end
+    return ms / cast.durMS
 end
 
 local sentTarget, sentAt
@@ -334,6 +366,9 @@ local function MakeCast()
     cast:Hide()
     local c = cast.bar
     ns.Cast.Decorate(c)
+    cast.lat = c:CreateTexture(nil, "ARTWORK", nil, 2)      -- above the fill, under the "Interrupted!" wash
+    cast.lat:SetTexture(FLAT)
+    cast.lat:Hide()
     c.showInterrupt = true
     c.icon = cast.over:CreateTexture(nil, "OVERLAY")
     c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -347,6 +382,7 @@ local function MakeCast()
     cast.target:SetWordWrap(false)
     c.OnCastShow = function()
         CastTimes()
+        ShowLatency(not c.interrupted and LatencyShare() or nil)
         if not c.interrupted then
             local fresh = sentAt and (GetTime() - sentAt) < 1.5
             cast.target:SetText(fresh and TargetText(sentTarget) or "")
@@ -357,6 +393,7 @@ local function MakeCast()
     end
     c.OnCastHide = function()
         cast.endT = nil
+        cast.lat:Hide()
         if not Previewing() then cast:Hide() end
     end
     cast:SetScript("OnUpdate", CastUpdate)
@@ -385,6 +422,8 @@ local function PreviewCast(on)
         cast.target:SetText(ns.NameText("player", "PRIVACY") or "Target")
         cast.endT = GetTime() + 1.3
         cast.previewing = true
+        c.channel = false
+        ShowLatency(0.1)
         cast:Show()
         ShowParts(true)
     elseif cast.previewing then
