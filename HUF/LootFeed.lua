@@ -962,6 +962,11 @@ function LF.Report(add)
     add(("  others' chat lines: read=%d secret (skipped)=%d no match=%d dropped=%d -> rows %d (repeats %d)"):format(
         s.other, s.secret, s.nomatch, s.dropped, s.chat, s.chatDup))
     add(("  MMT team loot: rows %d (already shown from chat %d, not in group %d)"):format(s.comm, s.commDup, s.commOut))
+    local cs = LF.curStats
+    if cs then
+        add(("  currencies: rows from currency lines %d, loot lines %d, currency event %d (same gain twice %d, lines not understood %d) last=%s"):format(
+            cs.chat, cs.loot, cs.event, cs.dup, cs.nomatch, cs.last))
+    end
     for _, l in ipairs(s.last) do add("  " .. l) end
 end
 ns.OnLogin(function()
@@ -971,10 +976,42 @@ ns.OnLogin(function()
     end
 end)
 
+-- currencies: one row per currency, from the chat line (its own or a loot
+-- line with a currency link) or the game's currency change event, whichever
+-- comes first (the other one for the same gain is skipped)
+local curLast = {}        -- id -> GetTime() of the last row
+LF.curStats = { chat = 0, loot = 0, event = 0, dup = 0, nomatch = 0, last = "none yet" }
+local function ShowCurrency(id, name, count, via)
+    local st = LF.curStats
+    if id and curLast[id] and GetTime() - curLast[id] < 1.5 then st.dup = st.dup + 1 return end
+    local icon, quality = CURRENCY_ICON, nil
+    local info = id and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(id)
+    if type(info) == "table" then
+        name = info.name or name
+        icon = info.iconFileID or icon
+        quality = info.quality
+    end
+    if not name or name == "" then return end
+    if id then curLast[id] = GetTime() end
+    st[via] = (st[via] or 0) + 1
+    st.last = ("%s x%d (%s)"):format(name, count or 1, via)
+    local r, g, b = 1, 1, 1
+    if quality then r, g, b = QualityColor(quality) end
+    Push("cur:" .. name, { icon = icon, text = name, r = r, g = g, b = b, count = count or 1,
+        link = id and ("currency:" .. id) or nil })
+end
+LF.ShowCurrency = ShowCurrency
+
 local function OnLoot(text, sender)
     for _, key in ipairs(ITEM_KEYS) do
         local item, count = Match(key, text)
         if item then
+            -- a currency handed out as loot
+            local cid = item:match("|Hcurrency:(%d+)")
+            if cid then
+                ShowCurrency(tonumber(cid), item:match("%[(.-)%]"), tonumber(count) or 1, "loot")
+                return
+            end
             local link = item:match("|H(item:[^|]+)|h")
             if not link then
                 -- some lines (fishing, crafting) carry a plain [Name]
@@ -1050,22 +1087,17 @@ local function OnCurrency(text)
     for _, key in ipairs({ "CURRENCY_GAINED_MULTIPLE_BONUS", "CURRENCY_GAINED_MULTIPLE", "CURRENCY_GAINED" }) do
         local cur, count = Match(key, text)
         if cur then
-            local id = tonumber(cur:match("currency:(%d+)"))
-            local name, icon, quality = cur:match("%[(.-)%]"), CURRENCY_ICON, nil
-            local info = id and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(id)
-            if type(info) == "table" then
-                name = info.name or name
-                icon = info.iconFileID or icon
-                quality = info.quality
-            end
-            if not name then return end
-            local r, g, b = 1, 1, 1
-            if quality then r, g, b = QualityColor(quality) end
-            Push("cur:" .. name, { icon = icon, text = name, r = r, g = g, b = b, count = tonumber(count) or 1,
-                link = id and ("currency:" .. id) or nil })
+            ShowCurrency(tonumber(cur:match("currency:(%d+)")), cur:match("%[(.-)%]"), tonumber(count) or 1, "chat")
             return
         end
     end
+    -- worded differently: any currency link in the line, "xN" after it
+    local cid = text:match("|Hcurrency:(%d+)")
+    if cid then
+        ShowCurrency(tonumber(cid), text:match("%[(.-)%]"), tonumber(text:match("|h|r%s*x(%d+)") or text:match("x(%d+)")) or 1, "chat")
+        return
+    end
+    LF.curStats.nomatch = LF.curStats.nomatch + 1
 end
 
 local function OnSkill(text)
@@ -1137,13 +1169,22 @@ end
 -- Setup
 ---------------------------------------------------------------------------
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event, text, sender)
+events:SetScript("OnEvent", function(_, event, text, sender, ...)
     if event == "LOOT_READY" then
         FastLoot()
         return
     end
     if event == "BAG_UPDATE_DELAYED" then
         for _, row in ipairs(active) do if row.data and row.data.two then Draw(row) end end
+        return
+    end
+    if event == "CURRENCY_DISPLAY_UPDATE" then
+        -- (currencyType, quantity, quantityChange, ...): a gain
+        local id, change = text, (...)
+        if type(id) == "number" and type(change) == "number" and not ns.IsSecret(id) and not ns.IsSecret(change) and change > 0 then
+            local ok, err = pcall(ShowCurrency, id, nil, change, "event")
+            if not ok then ns.LogError("lootfeed", err) end
+        end
         return
     end
     local h = CHAT[event]
@@ -1194,6 +1235,7 @@ function LF.Apply()
         for ev, h in pairs(CHAT) do
             if src[h[1]] ~= false then events:RegisterEvent(ev) end
         end
+        if src.currency ~= false then events:RegisterEvent("CURRENCY_DISPLAY_UPDATE") end
         for _, row in ipairs(active) do StyleRow(row) end
         while #active > math.max(1, c.maxRows) do Release(#active) end
         Layout()
