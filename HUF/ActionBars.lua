@@ -800,6 +800,9 @@ function AB.Report(add)
     for _, info in ipairs(BARS) do
         if taken[info.key] then list[#list + 1] = info.key .. "=" .. #Buttons(info) end
     end
-    add(("action bars: on=%s taken=%s layouts=%d relaid=%d parked=%d kept=%d deferred=%d"):format(tostring(d.enabled),
-        #list > 0 and table.concat(list, ",") or "none", stats.layouts, stats.relaid, stats.parked, stats.kept, stats.deferred))
+    local lock = C_CVar and C_CVar.GetCVar and C_CVar.GetCVar("lockActionBars")
+    local mod = GetModifiedClick and GetModifiedClick("PICKUPACTION")
+    add(("action bars: on=%s taken=%s layouts=%d relaid=%d parked=%d kept=%d deferred=%d locked=%s (drag key %s)"):format(tostring(d.enabled),
+        #list > 0 and table.concat(list, ",") or "none", stats.layouts, stats.relaid, stats.parked, stats.kept, stats.deferred,
+        tostring(lock), tostring(mod)))
 end

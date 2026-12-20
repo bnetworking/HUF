@@ -243,6 +243,13 @@ local function BarsTab(f)
     R:Color("Out of range colour", function() return D().rangeColor or { r = 0.8, g = 0.1, b = 0.1 } end,
         function(c) D().rangeColor = c if AB.RangeTintAll then AB.RangeTintAll() end end)
     R:Slider("Stack count size", 6, 24, 1, function() return D().countSize end, function(v) D().countSize = v end)
+    -- the game's own lock (every character, also the game's bars)
+    R:Check("Lock the action bars", function()
+        return C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("lockActionBars") or false
+    end, function(v)
+        ns.RunOOC("ab:lock", function() pcall(C_CVar.SetCVar, "lockActionBars", v and "1" or "0") end)
+    end, "The game's \"Lock Action Bars\" setting: abilities stay where they are; hold Shift to drag one off or move it. Off: they come off with a normal drag.")
+    R:Note("Locked: Shift + drag moves or removes an ability.")
     -- EllesmereUI: only when there is something to import - EllesmereUI itself, or the copy HUF
     -- kept of its action bars while it was on
     local src, from = AB.EllesmereSource()
