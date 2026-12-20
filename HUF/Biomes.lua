@@ -252,13 +252,13 @@ function BI.ScanGear()
             local ok, data = pcall(api, "player", slot)
             local lines = ok and type(data) == "table" and data.lines
             local entry
-            -- the item's set: its "Name (2/5)" line
-            local setName
+            -- the item's set: its "Name (2/5)" line (2: pieces worn)
+            local setName, have
             for i = 2, lines and #lines or 0 do
                 local t = lines[i].leftText
                 if Plain(t) and type(t) == "string" then
-                    local n = Uncolor(t):match("^%s*(.-)%s*%(%d+/%d+%)%s*$")
-                    if n and n ~= "" then setName = n break end
+                    local n, x = Uncolor(t):match("^%s*(.-)%s*%((%d+)/%d+%)%s*$")
+                    if n and n ~= "" then setName, have = n, tonumber(x) break end
                 end
             end
             local _, _, q = GetItemInfo(link)
@@ -277,12 +277,30 @@ function BI.ScanGear()
                             local se = sets[key]
                             if not se then
                                 se = { slot = slot, link = link, set = setName, types = {}, effects = {}, seen = {},
-                                       quality = q or 1, icon = icon }
+                                       lines = {}, quality = q or 1, icon = icon }
                                 sets[key] = se
                                 setOrder[#setOrder + 1] = se
                             end
                             if not se.seen[plain] then
                                 se.seen[plain] = true
+                                -- worn enough pieces? "(4) Set:" needs 4; without a number the
+                                -- line's colour tells (the game greys bonuses not yet active)
+                                local need = tonumber(plain:match("^%s*%((%d+)%)"))
+                                local setOn
+                                if need and have then
+                                    setOn = have >= need
+                                else
+                                    local c = lines[i].leftColor
+                                    local r, g, b = c and c.r, c and c.g, c and c.b
+                                    if type(r) == "number" and type(g) == "number" and type(b) == "number"
+                                        and not ns.IsSecret(r) and math.abs(r - g) < 0.05 and math.abs(g - b) < 0.05 and r < 0.8 then
+                                        setOn = false          -- grey
+                                    else
+                                        setOn = true
+                                    end
+                                end
+                                se.lines[#se.lines + 1] = { types = types, setOn = setOn, need = need }
+                                se.have = have
                                 for k in pairs(types) do se.types[k] = true end
                                 se.effects[#se.effects + 1] = BI.Short(t, prev)
                             end
@@ -301,7 +319,19 @@ function BI.ScanGear()
     return gear
 end
 function BI.Gear() return gear end
+-- a set bonus line counts only with enough pieces worn
+local function LineActive(l)
+    if not l.setOn then return false end
+    for t in pairs(l.types) do if current[t] then return true end end
+    return false
+end
+BI.LineActive = LineActive
+
 function BI.Active(entry)
+    if entry.lines then
+        for _, l in ipairs(entry.lines) do if LineActive(l) then return true end end
+        return false
+    end
     for t in pairs(entry.types) do if current[t] then return true end end
     return false
 end
@@ -407,13 +437,30 @@ function BI.Refresh()
         r.icon:SetDesaturated(not on)
         r.icon:SetAlpha(on and 1 or 0.5)
         local name = e.set or e.link:match("%[(.-)%]") or e.link
+        -- a set with a bonus still missing pieces: "(2/4)" after its name
+        local short = ""
+        if e.lines and e.have then
+            for _, l in ipairs(e.lines) do
+                if not l.setOn and l.need then short = (" |cff6e6e6e(%d/%d)|r"):format(e.have, l.need) break end
+            end
+        end
         if on then
             local qc = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[e.quality]
-            r.name:SetText((qc and qc.hex or "|cffffffff") .. "[" .. name .. "]|r")
+            r.name:SetText((qc and qc.hex or "|cffffffff") .. "[" .. name .. "]|r" .. short)
         else
-            r.name:SetText("|cff6e6e6e[" .. name .. "]|r")
+            r.name:SetText("|cff6e6e6e[" .. name .. "]|r" .. short)
         end
-        r.eff:SetText((on and "|cffe6e6e6" or "|cff6e6e6e") .. table.concat(e.effects, " / ") .. "|r")
+        if e.lines then
+            -- each bonus grey or bright on its own
+            local parts = {}
+            for i, eff in ipairs(e.effects) do
+                local lon = e.lines[i] and LineActive(e.lines[i])
+                parts[i] = (lon and "|cffe6e6e6" or "|cff6e6e6e") .. eff .. "|r"
+            end
+            r.eff:SetText(table.concat(parts, "|cff6e6e6e / |r"))
+        else
+            r.eff:SetText((on and "|cffe6e6e6" or "|cff6e6e6e") .. table.concat(e.effects, " / ") .. "|r")
+        end
         nameW = math.max(nameW, r.name:GetStringWidth())
         effW = math.max(effW, r.eff:GetStringWidth())
         r:ClearAllPoints()

@@ -119,7 +119,7 @@ Type("biome", {
         for _, e in ipairs(BI.Gear()) do
             if not any then tt:AddLine(" ") any = true end
             local on = BI.Active(e)
-            tt:AddDoubleLine((on and "" or "|cff6e6e6e") .. (e.link:match("%[(.-)%]") or "?"),
+            tt:AddDoubleLine((on and "" or "|cff6e6e6e") .. (e.set or e.link:match("%[(.-)%]") or "?"),
                 table.concat(e.effects, " / "), 1, 1, 1, on and 0.9 or 0.45, on and 0.9 or 0.45, on and 0.9 or 0.45)
         end
         Line(tt, "Click: the biome window (Utility Frames > Biomes).")
