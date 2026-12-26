@@ -73,25 +73,94 @@ function DE.Lines(link)
     if equipLoc == "" or equipLoc == "INVTYPE_BODY" or equipLoc == "INVTYPE_TABARD" or equipLoc == nil then return nil, "slot " .. tostring(equipLoc) end
     local level = (minLevel and minLevel > 0) and minLevel or math.max(1, (ilvl or 5) - 5)
     local r = Row(level)
-    local dust = ("%s |cffffffffx%s|r"):format(Mat(r[2]), r[3])
-    local ess = ("%s |cffffffffx%s|r"):format(Mat(r[4]), r[5])
-    local shard = r[6] and Mat(r[6])
+    -- one result: { chance text, material text, chance (0-1), material id, fewest, most }
+    local function Res(chance, key, amount)
+        local lo, hi = 1, 1
+        if amount then
+            lo, hi = amount:match("^(%d+)%-(%d+)$")
+            lo, hi = tonumber(lo) or tonumber(amount) or 1, tonumber(hi) or tonumber(amount) or 1
+        end
+        local text = amount and ("%s |cffffffffx%s|r"):format(Mat(key), amount) or Mat(key)
+        local pct = chance * 100
+        local ctext = (pct % 1 == 0) and ("%d%%"):format(pct) or ("%.1f%%"):format(pct)
+        return { ctext, text, chance = chance, id = M[key][1], lo = lo, hi = hi }
+    end
+    local shard = r[6]
     if quality == 2 then
         local weapon = classID == 2
         local lines = {}
-        local big, small = weapon and ess or dust, weapon and dust or ess
-        lines[#lines + 1] = { shard and "75%" or "80%", big }
-        lines[#lines + 1] = { "20%", small }
-        if shard then lines[#lines + 1] = { "5%", shard } end
+        local bigKey, bigAmt = r[2], r[3]          -- dust
+        local smallKey, smallAmt = r[4], r[5]      -- essence
+        if weapon then bigKey, bigAmt, smallKey, smallAmt = smallKey, smallAmt, bigKey, bigAmt end
+        lines[#lines + 1] = Res(shard and 0.75 or 0.80, bigKey, bigAmt)
+        lines[#lines + 1] = Res(0.20, smallKey, smallAmt)
+        if shard then lines[#lines + 1] = Res(0.05, shard) end
         return lines
     elseif quality == 3 then
-        local lines = { { "100%", shard or Mat("sglimmer") } }
-        if level > 50 then lines[#lines + 1] = { "0.5%", Mat("nexus") } end
+        local lines = { Res(1, shard or "sglimmer") }
+        if level > 50 then lines[#lines + 1] = Res(0.005, "nexus") end
         return lines
     else
-        if level > 50 then return { { "100%", ("%s |cffffffffx1-2|r"):format(Mat("nexus")) } } end
-        return { { "100%", ("%s |cffffffffx2-4|r"):format(shard or Mat("sglimmer")) } }
+        if level > 50 then return { Res(1, "nexus", "1-2") } end
+        return { Res(1, shard or "sglimmer", "2-4") }
     end
+end
+
+---------------------------------------------------------------------------
+-- prices (Auctionator) and the best thing to do with the item
+---------------------------------------------------------------------------
+local function AH()
+    local api = type(Auctionator) == "table" and Auctionator.API and Auctionator.API.v1
+    return api
+end
+DE.HasAuctionator = function() return AH() ~= nil end
+
+-- Auctionator's price of one (copper), nil when unknown
+local function PriceOf(id, link)
+    local api = AH()
+    if not api then return nil end
+    local ok, p
+    if link and api.GetAuctionPriceByItemLink then ok, p = pcall(api.GetAuctionPriceByItemLink, "HUF", link) end
+    if (not ok or type(p) ~= "number") and id and api.GetAuctionPriceByItemID then ok, p = pcall(api.GetAuctionPriceByItemID, "HUF", id) end
+    if ok and type(p) == "number" and p > 0 then return p end
+    return nil
+end
+DE.PriceOf = PriceOf
+
+local function Money(c)
+    c = math.floor((c or 0) + 0.5)
+    if ns.Bags and ns.Bags.Money then return ns.Bags.Money(c) end
+    return GetCoinTextureString and GetCoinTextureString(c) or tostring(c)
+end
+
+-- worth of disenchanting: sum of chance x average amount x price of one;
+-- nil (and how many results had no price) when a result has no price
+local function DisenchantWorth(lines)
+    local sum, missing = 0, 0
+    for _, l in ipairs(lines) do
+        local p = PriceOf(l.id)
+        l.price = p
+        if p then sum = sum + l.chance * (l.lo + l.hi) / 2 * p
+        elseif l.chance >= 0.01 then missing = missing + 1 end      -- a 0.5% crystal doesn't block the sum
+    end
+    if missing > 0 then return nil, missing end
+    return sum, 0
+end
+DE.DisenchantWorth = DisenchantWorth
+
+-- { label, copper } of each way that has a value, best first
+function DE.Advice(item, lines)
+    local link = type(item) == "string" and item or nil
+    local id = type(item) == "number" and item or (link and tonumber(link:match("item:(%d+)")))
+    local options = {}
+    local de = DisenchantWorth(lines)
+    if de and de > 0 then options[#options + 1] = { "Disenchanting", de, "~" } end
+    local ah = PriceOf(id, link)
+    if ah then options[#options + 1] = { "Auction House", ah } end
+    local sell = select(11, GetItemInfo(item))
+    if type(sell) == "number" and sell > 0 then options[#options + 1] = { "Vendoring", sell } end
+    table.sort(options, function(a, b) return a[2] > b[2] end)
+    return options
 end
 
 -- do you know Enchanting? (profession skill line 333, or the Disenchant spell)
@@ -154,8 +223,26 @@ local function OnItem(tt, data)
     DE.last = ("item %s: %d lines added"):format(tostring(item), #lines)
     tt.hufDEFor = item
     tt:AddLine("Disenchants into:", 0.6, 0.4, 1)
+    local prices = DE.HasAuctionator() and (ns.db.tooltip.disenchantPrices ~= false)
+    if prices then DisenchantWorth(lines) end         -- fills l.price
     for _, l in ipairs(lines) do
-        tt:AddDoubleLine("  " .. l[2], l[1], 1, 0.82, 0, 0.8, 0.8, 0.8)
+        local right = l[1]
+        -- the price of one (an "x1-3" result: of one of them)
+        if prices then right = right .. "  " .. (l.price and Money(l.price) or "|cff6e6e6e?|r") end
+        tt:AddDoubleLine("  " .. l[2], right, 1, 0.82, 0, 0.8, 0.8, 0.8)
+    end
+    if prices then
+        local options = DE.Advice(item, lines)
+        if #options > 0 then
+            local best = options[1]
+            local others = {}
+            for i = 2, #options do
+                local o = options[i]
+                others[#others + 1] = ({ Disenchanting = "DE", ["Auction House"] = "AH", Vendoring = "Vendor" })[o[1]] .. " " .. (o[3] or "") .. Money(o[2])
+            end
+            tt:AddDoubleLine("Best: " .. best[1] .. " (" .. (best[3] or "") .. Money(best[2]) .. ")",
+                table.concat(others, "  "), 0.25, 1, 0.4, 0.55, 0.55, 0.55)
+        end
     end
 end
 
@@ -187,6 +274,7 @@ end)
 
 function DE.Report(add)
     local c = ns.db and ns.db.tooltip or {}
-    add(("disenchant: mode=%s tooltips=%s enchanting=%s hook=%s last=%s"):format(tostring(c.disenchant),
-        tostring(c.enabled), tostring(DE.KnowsEnchanting()), DE.hook, tostring(DE.last)))
+    add(("disenchant: mode=%s tooltips=%s enchanting=%s hook=%s auctionator=%s prices=%s last=%s"):format(tostring(c.disenchant),
+        tostring(c.enabled), tostring(DE.KnowsEnchanting()), DE.hook, tostring(DE.HasAuctionator()),
+        tostring(c.disenchantPrices ~= false), tostring(DE.last)))
 end

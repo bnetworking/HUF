@@ -38,6 +38,14 @@ ns.RegisterPage("tooltips", "Tooltips", "utility", function(page)
         { value = "ON", text = "Always" },
         { value = "OFF", text = "Never" },
     }, G("disenchant"), S("disenchant"), "Under green, blue and purple weapons and armour: what disenchanting gives and how likely each is (dust, essence, shard / crystal, by the item's required level).")
+    local dp = L:Check("Disenchant prices and advice", G("disenchantPrices"), S("disenchantPrices"),
+        "Needs Auctionator. Each result's price (of one), and a line with the best choice: disenchanting (chance x average amount x price of each result, added up), selling at the auction house (Auctionator's price) or to a vendor.")
+    -- greyed without Auctionator (after the page's own greying, so it stays greyed)
+    local function DPState() if not (ns.Disenchant and ns.Disenchant.HasAuctionator()) then UI.SetActive(dp, false) end end
+    local hostDP = page
+    while hostDP and not hostDP.widgets do hostDP = hostDP:GetParent() end
+    if hostDP then table.insert(hostDP.widgets, { Refresh = DPState }) end
+    DPState()
 
     local R = UI.Column(page, COL2_X, 0, COL_W)
     R:Header("Look")
